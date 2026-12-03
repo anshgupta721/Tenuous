@@ -17,7 +17,7 @@ impl SwarmNavigation for CentralizedSwarm {
         q_matrices: Vec<EstimatorMatrix>,
     ) -> Self {
         let crafts = initial_estimates.len();
-        let n = 6 * crafts;
+        let n = SC_STATES * crafts;
 
         // Build dynamic vectors and matrices to pass into the centralized filter
         let mut x0 = DVector::<f64>::zeros(n);

@@ -3,7 +3,7 @@ use nalgebra::SVector;
 
 use dynamics::gravity::spherical_harmonics::HarmonicCoeffs;
 
-use crate::config::{EstimatorMatrix, EstimatorVector};
+use crate::config::{EstimatorMatrix, EstimatorVector, GravityMatrix};
 use crate::measurements::MeasurementModel;
 
 pub trait Filter {
@@ -18,7 +18,8 @@ pub trait Filter {
         model: &Meas,
         z: &SVector<f64, M>,
     ) -> f64;
-    fn set_estimate(&mut self, x: EstimatorVector, p: EstimatorMatrix);
+    fn set_estimate(&mut self, x: EstimatorVector);
+    fn set_covariance(&mut self, p: EstimatorMatrix);
     fn estimate(&self) -> EstimatorVector;
     fn covariance(&self) -> EstimatorMatrix;
 }
