@@ -1,7 +1,8 @@
 use nalgebra::SVector;
 
-use crate::config::{EstimatorMatrix, EstimatorVector, GravityVector, GravityMatrix};
+use crate::config::{EstimatorMatrix, EstimatorVector, GravityMatrix, GravityVector};
 use crate::filters::filter::Filter;
+use crate::filters::gravity_fusion::GravityFusion;
 use crate::swarms::swarm_navigation::SwarmNavigation;
 
 pub struct CovarianceIntersectionSwarm<F: Filter> {
@@ -56,28 +57,42 @@ impl<F: Filter> SwarmNavigation for CovarianceIntersectionSwarm<F> {
         &mut self,
         model: &Meas,
         y: &Vec<SVector<f64, M>>,
-    ) {
+    ) -> Vec<f64> {
         let measurements: Vec<&SVector<f64, M>> = y.iter().collect();
         let mut nis_vector: Vec<f64> = Vec::new();
         for (i, filter) in self.filters.iter_mut().enumerate() {
             nis_vector.push(filter.update::<M, Meas>(model, measurements[i]));
         }
+        nis_vector
     }
 }
 
-impl<F: Filter> CovarianceIntersectionSwarm<F> {
-    pub fn fuse(&mut self, neighbors: &[Vec<usize>]) {
+impl<F: Filter + GravityFusion> CovarianceIntersectionSwarm<F> {
+    pub fn fuse(&mut self, neighbors: &[Vec<bool>])
+    where
+        F: GravityFusion<Packet = (GravityVector, GravityMatrix)>,
+    {
         let crafts = self.filters.len();
-        for (i, filter) in self.filters.iter_mut().enumerate() {
-            let estimate = filter.estimate();
-            let covariance = filter.covariance();
-            for craft in 0..crafts {
-                if i == craft {
-                    continue
-                }
-                // Fuse using covariance intersection
-                
-            }
+
+        let snapshot: Vec<(GravityVector, GravityMatrix)> = self
+            .filters
+            .iter()
+            .map(|filter| {
+                (
+                    filter.gravity_estimate(),
+                    filter.gravity_covariance().try_inverse().unwrap(),
+                )
+            })
+            .collect();
+
+        for i in 0..crafts {
+            // If the craft is visible, then fuse the information
+            let packets: Vec<(GravityVector, GravityMatrix)> = (0..crafts)
+                .filter(|&j| j != i && neighbors[i][j])
+                .map(|j| snapshot[j])
+                .collect();
+
+            self.filters[i].apply_gravity_fusion(&packets);
         }
     }
 }
