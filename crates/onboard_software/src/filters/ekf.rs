@@ -4,7 +4,7 @@ use anise::prelude::*;
 
 use estimation::analysis::statistics::squared_mahalanobis_distance;
 
-use crate::config::{EstimatorMatrix, EstimatorVector};
+use crate::config::{EstimatorMatrix, EstimatorVector, GRAV_STATES, GravityMatrix, SC_STATES};
 use crate::filters::filter::Filter;
 use crate::measurements::MeasurementModel;
 use crate::propagator::GravityDynamics;
@@ -15,19 +15,10 @@ pub struct BaseEKF {
     mx: EstimatorVector,
     px: EstimatorMatrix,
     process_noise: EstimatorMatrix,
-    // h: SMatrix<f64, MEASUREMENTS, EST_STATES>,
     dynamics: GravityDynamics,
 }
 
 impl BaseEKF {
-    pub fn get_estimate(&self) -> EstimatorVector {
-        self.mx
-    }
-
-    pub fn get_covariance(&self) -> EstimatorMatrix {
-        self.px
-    }
-
     fn process_noise_jacobian(&self) -> EstimatorMatrix {
         //  [1 0 0]
         //  [0 1 0]  *  dt (process noise scaled by dt)
@@ -93,15 +84,19 @@ impl Filter for BaseEKF {
         squared_mahalanobis_distance(innov, pzz).unwrap_or(f64::NAN)
     }
 
-    fn set_estimate(&mut self, x: EstimatorVector, p: EstimatorMatrix) {
+    fn set_estimate(&mut self, x: EstimatorVector) {
         self.mx = x;
+    }
+
+    fn set_covariance(&mut self, p: EstimatorMatrix) {
         self.px = p;
     }
 
     fn estimate(&self) -> EstimatorVector {
-        BaseEKF::get_estimate(&self)
+        self.mx
     }
+
     fn covariance(&self) -> EstimatorMatrix {
-        BaseEKF::get_covariance(&self)
+        self.px
     }
 }
