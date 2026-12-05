@@ -1,5 +1,3 @@
-use std::range;
-
 use nalgebra::{Isometry3, Rotation3, SVector, Translation, UnitQuaternion};
 use rand::SeedableRng;
 use rand_chacha::ChaCha12Rng;
