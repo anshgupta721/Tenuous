@@ -53,9 +53,12 @@ impl SwarmNavigation for CentralizedSwarm {
     fn correct<const M: usize, Meas: MeasurementModel<M>>(
         &mut self,
         model: &Meas,
-        y: &Vec<SVector<f64, M>>,
+        y: &[SVector<f64, M>],
     ) -> Vec<f64> {
         self.filter.correct(model, y)
+    }
+
+    fn fuse(&mut self, _neighbors: &[Vec<bool>]) {
     }
 
     fn estimates(&self) -> Vec<EstimatorVector> {
