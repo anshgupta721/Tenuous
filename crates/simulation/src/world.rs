@@ -111,6 +111,7 @@ impl World {
             .chunks_exact(3)
             .map(|f| [f[0], f[1], f[2]])
             .collect();
+        
         // Conduct BVH on the asteroid
         let trimesh: TriMesh = TriMesh::new(vertices, indices).unwrap();
 
