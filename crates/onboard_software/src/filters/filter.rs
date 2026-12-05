@@ -1,9 +1,7 @@
 use anise::prelude::*;
 use nalgebra::SVector;
 
-use dynamics::gravity::spherical_harmonics::HarmonicCoeffs;
-
-use crate::config::{EstimatorMatrix, EstimatorVector, GravityMatrix};
+use crate::config::{EstimatorMatrix, EstimatorVector};
 use crate::measurements::MeasurementModel;
 
 pub trait Filter {

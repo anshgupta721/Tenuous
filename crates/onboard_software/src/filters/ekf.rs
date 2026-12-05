@@ -4,7 +4,7 @@ use anise::prelude::*;
 
 use estimation::analysis::statistics::squared_mahalanobis_distance;
 
-use crate::config::{EstimatorMatrix, EstimatorVector, GRAV_STATES, GravityMatrix, SC_STATES};
+use crate::config::{EstimatorMatrix, EstimatorVector};
 use crate::filters::filter::Filter;
 use crate::measurements::MeasurementModel;
 use crate::propagator::GravityDynamics;

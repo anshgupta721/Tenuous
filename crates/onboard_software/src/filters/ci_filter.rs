@@ -3,7 +3,6 @@ use crate::filters::filter::Filter;
 use crate::filters::gravity_fusion::GravityFusion;
 
 const CI_MAX_ITERS: usize = 100;
-const CI_TOL: f64 = 1e-10;
 
 pub fn choose_weights(infos: &[GravityMatrix]) -> Vec<f64> {
     let n_craft = infos.len();
@@ -43,6 +42,7 @@ impl<F: Filter> GravityFusion for CIFilter<F> {
             .fixed_rows::<GRAV_STATES>(SC_STATES)
             .into()
     }
+    
     fn gravity_covariance(&self) -> GravityMatrix {
         self.filter
             .covariance()
