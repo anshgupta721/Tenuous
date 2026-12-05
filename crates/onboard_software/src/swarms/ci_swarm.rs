@@ -9,7 +9,10 @@ pub struct CovarianceIntersectionSwarm<F: Filter> {
     filters: Vec<F>,
 }
 
-impl<F: Filter> SwarmNavigation for CovarianceIntersectionSwarm<F> {
+impl<F> SwarmNavigation for CovarianceIntersectionSwarm<F>
+where
+    F: Filter + GravityFusion<Packet = (GravityVector, GravityMatrix)>,
+{
     fn new(
         initial_estimates: Vec<crate::config::EstimatorVector>,
         initial_covariances: Vec<crate::config::EstimatorMatrix>,
@@ -56,7 +59,7 @@ impl<F: Filter> SwarmNavigation for CovarianceIntersectionSwarm<F> {
     fn correct<const M: usize, Meas: crate::measurements::MeasurementModel<M>>(
         &mut self,
         model: &Meas,
-        y: &Vec<SVector<f64, M>>,
+        y: &[SVector<f64, M>],
     ) -> Vec<f64> {
         let measurements: Vec<&SVector<f64, M>> = y.iter().collect();
         let mut nis_vector: Vec<f64> = Vec::new();
@@ -65,12 +68,7 @@ impl<F: Filter> SwarmNavigation for CovarianceIntersectionSwarm<F> {
         }
         nis_vector
     }
-}
-
-impl<F: Filter + GravityFusion> CovarianceIntersectionSwarm<F> {
-    pub fn fuse(&mut self, neighbors: &[Vec<bool>])
-    where
-        F: GravityFusion<Packet = (GravityVector, GravityMatrix)>,
+    fn fuse(&mut self, neighbors: &[Vec<bool>])
     {
         let crafts = self.filters.len();
 
@@ -96,3 +94,5 @@ impl<F: Filter + GravityFusion> CovarianceIntersectionSwarm<F> {
         }
     }
 }
+
+
