@@ -1,0 +1,10 @@
+[package]
+name = "sensors"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+nalgebra.workspace = true
+rand = "0.10.4"
+rand_chacha = "0.10.0"
+sensors = { git = "https://github.com/anshgupta721/Azimuth.git", version = "0.1.0" }

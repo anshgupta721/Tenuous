@@ -1813,6 +1813,16 @@ dependencies = [
 [[package]]
 name = "sensors"
 version = "0.1.0"
+dependencies = [
+ "nalgebra",
+ "rand",
+ "rand_chacha",
+ "sensors 0.1.0 (git+https://github.com/anshgupta721/Azimuth.git)",
+]
+
+[[package]]
+name = "sensors"
+version = "0.1.0"
 source = "git+https://github.com/anshgupta721/Azimuth.git#300143644b15bb90c53df6d9ed74f6263fd37521"
 dependencies = [
  "nalgebra",
@@ -1917,7 +1927,7 @@ dependencies = [
  "parry3d-f64",
  "rand",
  "rand_chacha",
- "sensors",
+ "sensors 0.1.0",
  "tobj",
 ]
 

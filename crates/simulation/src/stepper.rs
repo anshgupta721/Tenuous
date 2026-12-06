@@ -8,13 +8,14 @@ use onboard_software::filters::ekf::BaseEKF;
 use onboard_software::measurements::{LinearMeasurement, Models};
 use onboard_software::swarms::independent_swarm::IndependentSwarm;
 use onboard_software::swarms::swarm_navigation::SwarmNavigation;
-
-use crate::graph::Graph;
-use crate::plant::StateVector;
-use crate::sensors::{
+use sensors::sensors::{
     POS_SIGMA, PosVelSensor, Sensor, SensorID, SpacecraftSuite, SwarmSensors, VEL_SIGMA,
     sensor_rng_generator,
 };
+
+use crate::graph::Graph;
+use crate::plant::StateVector;
+
 use crate::world::World;
 
 pub struct History {
@@ -145,7 +146,8 @@ pub fn run<SwrmNav: SwarmNavigation>(
         world.line_of_sight(n_craft, comm_graph);
 
         // Generate measurements for each spacecraft
-        let meas = sensors.measurements(&world.crafts);
+        let craft_states: Vec<StateVector> = world.crafts.iter().map(|craft| craft.x).collect();
+        let meas = sensors.measurements(&craft_states);
 
         // Propagate every spacecraft forward
         swarm_navigation.predict(epoch, dt, &world.almanac);
