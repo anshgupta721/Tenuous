@@ -79,15 +79,13 @@ impl Filter for ConsiderEKF {
         let masked_kalman_gain = Self::mask_consider(kalman_gain);
         
         self.mx = self.mx + masked_kalman_gain * innov;
-        // self.px = self.px - pxz * kalman_gain.transpose() - kalman_gain * pxz.transpose()
-        //     + kalman_gain * pzz * kalman_gain.transpose();
         let i_n = EstimatorMatrix::identity();
         // Joseph form update
         let ikh = i_n - masked_kalman_gain * observation_jacobian;
         self.px = ikh
             * self.px
             * ikh.transpose()
-            + kalman_gain * r * kalman_gain.transpose();
+            + masked_kalman_gain * r * masked_kalman_gain.transpose();
         // Return the Normalized Innovation Squared (NIS)
         squared_mahalanobis_distance(innov, pzz).unwrap_or(f64::NAN)
     }
