@@ -1,7 +1,7 @@
 use anise::prelude::*;
 use nalgebra::{DMatrix, DVector, SMatrix};
 
-use crate::config::{EstimatorMatrix, EstimatorVector, GRAV_STATES, SC_STATES};
+use crate::config::{EST_STATES, EstimatorMatrix, EstimatorVector, GRAV_STATES, SC_STATES};
 use crate::propagator::GravityDynamics;
 
 pub fn craft_index(i: usize) -> usize {
@@ -160,9 +160,15 @@ impl CentralizedEKF {
             * innov)[(0, 0)];
         let kalman_gain = &pxz * pzz.clone().try_inverse().expect("P_zz is singular");
         self.mx = &self.mx + &kalman_gain * innov;
-        self.px = &self.px - &pxz * &kalman_gain.transpose() - &kalman_gain * &pxz.transpose()
-            + &kalman_gain * &pzz * &kalman_gain.transpose();
 
+        // Josephs form update
+        let n = self.px.nrows();
+        let i_n = DMatrix::<f64>::identity(n, n);
+        let ikh = i_n - &kalman_gain * h;
+        self.px = &ikh
+            * &self.px
+            * &ikh.transpose()
+            + &kalman_gain * r * &kalman_gain.transpose();
         mahalanobis_distance
     }
 

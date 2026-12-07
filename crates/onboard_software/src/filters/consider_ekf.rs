@@ -73,7 +73,7 @@ impl Filter for ConsiderEKF {
         // Measurement noise matrix assigned
         let r = meas_model.noise(&self.mx);
         // Cross covariance calculated: P_{xz,k}^- = P_{xx,k}^i * H_x^T
-        let pxz = self.px * observation_jacobian.transpose(); // m x n matrix
+        let pxz = self.px * observation_jacobian.transpose(); // n x m matrix
         let pzz = observation_jacobian * self.px * observation_jacobian.transpose() + r; // R should eventually change to noise jacobian when noise isn't additive
         let kalman_gain = pxz * pzz.try_inverse().expect("P_zz is singular");
         let masked_kalman_gain = Self::mask_consider(kalman_gain);
