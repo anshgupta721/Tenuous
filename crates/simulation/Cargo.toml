@@ -5,7 +5,6 @@ edition = "2024"
 
 [dependencies]
 dynamics = { workspace = true }
-sensors = { git = "https://github.com/anshgupta721/Azimuth.git", version = "0.1.0" }
 nalgebra = { workspace = true }
 onboard_software = { version = "0.1.0", path = "../onboard_software" }
 anise.workspace = true
@@ -16,3 +15,4 @@ rand_chacha = "0.10.0"
 estimation.workspace = true
 tobj = "4.0.5"
 parry3d-f64 = "0.31.1"
+sensor_models = { version = "0.1.0", path = "../sensor_models" }

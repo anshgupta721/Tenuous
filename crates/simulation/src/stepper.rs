@@ -11,13 +11,14 @@ use onboard_software::swarms::centralized_swarm::CentralizedSwarm;
 use onboard_software::swarms::ci_swarm::CovarianceIntersectionSwarm;
 use onboard_software::swarms::independent_swarm::IndependentSwarm;
 use onboard_software::swarms::swarm_navigation::SwarmNavigation;
-
-use crate::graph::Graph;
-use crate::plant::StateVector;
-use crate::sensors::{
+use sensor_models::sensors::{
     POS_SIGMA, PosVelSensor, Sensor, SensorID, SpacecraftSuite, SwarmSensors, VEL_SIGMA,
     sensor_rng_generator, SensorVector,
 };
+
+use crate::graph::Graph;
+use crate::plant::StateVector;
+
 use crate::world::World;
 use crate::history::History;
 
@@ -98,7 +99,8 @@ pub fn run(
         world.line_of_sight(n_craft, comm_graph);
 
         // Generate measurements for each spacecraft
-        let meas = sensors.measurements(&world.crafts);
+        let craft_states: Vec<StateVector> = world.crafts.iter().map(|craft| craft.x).collect();
+        let meas = sensors.measurements(&craft_states);
         let neighbors = comm_graph.get_graph();
         independent.history.record_graph(&neighbors);
         centralized.history.record_graph(&neighbors);

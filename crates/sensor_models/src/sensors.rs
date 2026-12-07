@@ -4,11 +4,10 @@ use rand_chacha::ChaCha12Rng;
 
 use sensors::faults::apply_gaussian;
 
-use crate::plant::StateVector;
-use crate::world::Spacecraft;
-
 pub const MEASUREMENTS: usize = 6;
 pub type SensorVector = SVector<f64, MEASUREMENTS>;
+
+pub type TruthState = SVector<f64, 6>;
 
 pub const POS_SIGMA: f64 = 2.0; // m
 pub const VEL_SIGMA: f64 = 0.0003; // k/s (3 mm/s)
@@ -28,7 +27,7 @@ pub trait Sensor {
     where
         Self: Sized;
     fn id(&self) -> &SensorID;
-    fn measurement(&self, truth: StateVector, rng: &mut ChaCha12Rng) -> Vec<f64>;
+    fn measurement(&self, truth: &TruthState, rng: &mut ChaCha12Rng) -> Vec<f64>;
 }
 
 pub struct PosVelSensor {
@@ -44,8 +43,8 @@ impl Sensor for PosVelSensor {
         &self.id
     }
 
-    fn measurement(&self, truth: StateVector, rng: &mut ChaCha12Rng) -> Vec<f64> {
-        let mut y = truth;
+    fn measurement(&self, truth: &TruthState, rng: &mut ChaCha12Rng) -> Vec<f64> {
+        let mut y = *truth;
         for i in 0..3 {
             y[i] = apply_gaussian(truth[i], 0.0, POS_SIGMA, rng);
             y[i + 3] = apply_gaussian(truth[i + 3], 0.0, VEL_SIGMA, rng);
@@ -73,11 +72,11 @@ impl SpacecraftSuite {
         }
     }
 
-    pub fn measurements(&mut self, craft: &Spacecraft) -> SensorVector {
+    pub fn measurements(&mut self, truth: &TruthState) -> SensorVector {
         let mut flat = Vec::new();
         for sensor in &self.spacecraft_sensors {
             // Compute measurements for one spacecraft
-            flat.extend(sensor.measurement(craft.x, &mut self.rng));
+            flat.extend(sensor.measurement(truth, &mut self.rng));
         }
         SensorVector::from_column_slice(&flat)
     }
@@ -93,16 +92,16 @@ impl SwarmSensors {
         Self { swarm }
     }
 
-    pub fn measurements(&mut self, crafts: &[Spacecraft]) -> Vec<SensorVector> {
+    pub fn measurements(&mut self, truths: &[TruthState]) -> Vec<SensorVector> {
         assert_eq!(
-            crafts.len(),
+            truths.len(),
             self.swarm.len(),
             "number of spacecraft must match number of sensor suites"
         );
         self.swarm
             .iter_mut()
-            .zip(crafts.iter())
-            .map(|(suite, craft)| suite.measurements(craft))
+            .zip(truths.iter())
+            .map(|(suite, truth)| suite.measurements(truth))
             .collect()
     }
 }
