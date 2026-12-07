@@ -152,7 +152,7 @@ if __name__ == "__main__":
 
     dt = 360
     save_every = 360
-    t_span = (0.0, 5000000)
+    t_span = (0.0, 1000000)
     seed = 42
 
     n_runs = 1
