@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/onboard_software", "crates/pyfrontend", "crates/simulation"]
+members = ["crates/onboard_software", "crates/pyfrontend", "crates/sensor_models", "crates/simulation"]
 resolver = "2"
 
 [workspace.dependencies]
@@ -10,3 +10,4 @@ rayon = "1"
 nalgebra = "0.35.0"
 math = { git = "https://github.com/anshgupta721/Azimuth.git", version = "0.1.0" }
 dynamics = { git = "https://github.com/anshgupta721/Azimuth.git", version = "0.1.0" }
+estimation = { git = "https://github.com/anshgupta721/Azimuth.git", version = "0.1.0" }

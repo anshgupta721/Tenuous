@@ -1,86 +1,210 @@
 use anise::prelude::*;
-use hifitime::{Epoch, Unit};
 
-use crate::config::{
-    BSP_FILE, PCA_FILE, BENNU_BSP_FILE, BENNU_PCA_FILE, INER_FRAME, FIXED_FRAME, Plant, REF_RADIUS_SHM, BENNU_MU,
-    StateVector, load, fix_bennu_parent,
+use dynamics::gravity::spherical_harmonics::HarmonicCoeffs;
+
+use onboard_software::config::{EstimatorMatrix, EstimatorVector};
+use onboard_software::filters::ci_filter::CIFilter;
+use onboard_software::filters::consider_ekf::ConsiderEKF;
+use onboard_software::filters::ekf::BaseEKF;
+use onboard_software::measurements::{LinearMeasurement, Models};
+use onboard_software::swarms::centralized_swarm::CentralizedSwarm;
+use onboard_software::swarms::ci_swarm::CovarianceIntersectionSwarm;
+use onboard_software::swarms::independent_swarm::IndependentSwarm;
+use onboard_software::swarms::swarm_navigation::SwarmNavigation;
+use sensor_models::sensors::{
+    POS_SIGMA, PosVelSensor, Sensor, SensorID, SensorVector, SpacecraftSuite, SwarmSensors,
+    VEL_SIGMA, sensor_rng_generator,
 };
-use dynamics::gravity::gravity::SphericalHarmonics;
-use dynamics::integrators::rk4::rk4;
-use onboard_software::config::{EstimatorVector, SensorVector};
-use onboard_software::control_stack::ControlStack;
 
-pub fn sensor_dynamics(x: StateVector) -> SensorVector {
-    x
+use crate::graph::Graph;
+use crate::plant::StateVector;
+
+use crate::history::History;
+use crate::world::World;
+
+pub struct NavRun<N: SwarmNavigation> {
+    pub nav: N,
+    pub history: History,
+}
+
+impl<N: SwarmNavigation> NavRun<N> {
+    pub fn new(nav: N, world: &World, steps: usize, full_cov: bool) -> Self {
+        let n_craft = world.crafts.len();
+        let mut history = History::with_capacity(steps + 1, n_craft);
+        if full_cov {
+            history.cov_full.extend(nav.covariance());
+        }
+        Self { nav, history }
+    }
+
+    pub fn step(
+        &mut self,
+        world: &mut World,
+        meas_models: &Models,
+        sensor_measurements: &[SensorVector],
+        dt: f64,
+        neighbors: &[Vec<bool>],
+        full_covariance_flag: bool,
+    ) -> Vec<f64> {
+        let n_craft = world.crafts.len();
+        // Propagate every spacecraft forward
+        self.nav.predict(world.epoch(), dt, &world.almanac);
+
+        // Add the predict step covariance matrix to full covariance history
+        if full_covariance_flag {
+            self.history
+                .cov_full
+                .extend((0..n_craft).map(|i| self.nav.covariance()[i]));
+        }
+
+        // Correct step using linear measurement
+        let nis = self.nav.correct(&meas_models.pos_vel, sensor_measurements);
+
+        // Any future information fusion step here should be run based on the communication graph
+        self.nav.fuse(neighbors);
+
+        nis
+    }
+
+    pub fn record(&mut self, world: &World, nis: Vec<f64>, full_covariance_flag: bool) {
+        self.history
+            .record(world, &self.nav, nis, full_covariance_flag);
+    }
+}
+
+pub fn run(
+    world: &mut World,
+    sensors: &mut SwarmSensors,
+    models: &Models,
+    comm_graph: &mut Graph,
+    t_end: f64,
+    dt: f64,
+    save_every: f64,
+    full_covariance_flag: bool,
+    mut independent: NavRun<IndependentSwarm<BaseEKF>>,
+    mut centralized: NavRun<CentralizedSwarm>,
+    mut covariance_intersection: NavRun<CovarianceIntersectionSwarm<CIFilter<BaseEKF>>>,
+) -> Vec<History> {
+    let n = ((t_end - world.t) / dt).ceil() as usize + 1;
+    let n_craft = world.crafts.len();
+
+    independent.record(world, vec![f64::NAN; n_craft], full_covariance_flag);
+    centralized.record(world, vec![f64::NAN; n_craft], full_covariance_flag);
+    covariance_intersection.record(world, vec![f64::NAN; n_craft], full_covariance_flag);
+
+    for _ in 0..n {
+        // Propagate all spacecraft from n to n+1
+        world.step(dt);
+
+        // Update pose of the shape
+        world.update_shape_pose();
+
+        // Set communication graph
+        world.line_of_sight(n_craft, comm_graph);
+
+        // Generate measurements for each spacecraft
+        let craft_states: Vec<StateVector> = world.crafts.iter().map(|craft| craft.x).collect();
+        let meas = sensors.measurements(&craft_states);
+        let neighbors = comm_graph.get_graph();
+        independent.history.record_graph(&neighbors);
+        centralized.history.record_graph(&neighbors);
+        covariance_intersection.history.record_graph(&neighbors);
+
+        // Give the centralized swarm the current graph before it steps
+        centralized.nav.set_neighbors(&neighbors);
+
+        // Step all navigation algorithms
+        let ind_nis = independent.step(world, &models, &meas, dt, &neighbors, full_covariance_flag);
+        let cent_nis =
+            centralized.step(world, &models, &meas, dt, &neighbors, full_covariance_flag);
+        let ci_nis = covariance_intersection.step(
+            world,
+            &models,
+            &meas,
+            dt,
+            &neighbors,
+            full_covariance_flag,
+        );
+
+        // Extract data and send it out
+        independent.record(world, ind_nis, full_covariance_flag);
+        centralized.record(world, cent_nis, full_covariance_flag);
+        covariance_intersection.record(world, ci_nis, full_covariance_flag);
+    }
+
+    vec![
+        independent.history,
+        centralized.history,
+        covariance_intersection.history,
+    ]
 }
 
 pub fn sim_stepper(
     epoch_0: Epoch,
-    x_0: StateVector,
-    // u_0: ControlVector,
+    x_0: Vec<StateVector>,
+    est_x_0: Vec<EstimatorVector>,
+    p_0: Vec<EstimatorMatrix>,
+    q: Vec<EstimatorMatrix>,
     t_span: [f64; 2],
     dt: f64,
-    mut gnc: ControlStack,
-) -> (
-    Vec<f64>,
-    Vec<StateVector>,
-    // Vec<ControlVector>,
-    Vec<EstimatorVector>,
-) {
-    // Load ephemeris files
-    let almanac = Almanac::new(BSP_FILE).unwrap().load(PCA_FILE).unwrap().load(BENNU_BSP_FILE).unwrap().load(BENNU_PCA_FILE).unwrap();
-    let almanac = fix_bennu_parent(almanac);
+    mu: f64,
+    harmonics: HarmonicCoeffs,
+    save_every: f64,
+    full_covariance_flag: bool,
+    seed: u64,
+) -> Vec<History> {
+    let n_craft = x_0.len();
+    let mut world = World::new(epoch_0, &x_0, t_span[0], seed, mu, harmonics);
+    let suites: Vec<SpacecraftSuite> = (0..n_craft)
+        .map(|c| {
+            SpacecraftSuite::new(
+                vec![Box::new(PosVelSensor::new(SensorID::new(0))) as Box<dyn Sensor>],
+                sensor_rng_generator(seed, c, 0),
+            )
+        })
+        .collect();
 
-    let harmonics = load();
+    let mut swarm = SwarmSensors::new(suites);
 
-    let plant = Plant::new(
-        Box::new(SphericalHarmonics::new(BENNU_MU, REF_RADIUS_SHM, harmonics)),
-        INER_FRAME,
-        FIXED_FRAME,
+    // Measurement models defined here
+    let models = Models {
+        pos_vel: LinearMeasurement::position_velocity(POS_SIGMA, VEL_SIGMA),
+    };
+
+    let mut comm_graph = Graph::new(n_craft);
+
+    let n = ((t_span[1] - world.t) / dt).ceil() as usize;
+
+    let independent = NavRun::new(
+        IndependentSwarm::<BaseEKF>::new(est_x_0.clone(), p_0.clone(), q.clone()),
+        &world,
+        n,
+        full_covariance_flag,
     );
-    let mut t = t_span[0];
-    // let mut epoch: Epoch = epoch_0;
-    let mut x = x_0;
-    // let mut u = u_0;
-    let sensor_0 = sensor_dynamics(x);
-    gnc.estimator.initialize(sensor_0);
+    let centralized = NavRun::new(
+        CentralizedSwarm::new(est_x_0.clone(), p_0.clone(), q.clone()),
+        &world,
+        n,
+        full_covariance_flag,
+    );
+    let ci = NavRun::new(
+        CovarianceIntersectionSwarm::<CIFilter<BaseEKF>>::new(est_x_0, p_0, q),
+        &world,
+        n,
+        full_covariance_flag,
+    );
 
-    let n_steps: usize = ((t_span[1] - t_span[0]) / dt).ceil() as usize + 1;
-    let mut t_hist = Vec::with_capacity(n_steps);
-    let mut x_hist = Vec::with_capacity(n_steps);
-    // let mut u_hist = Vec::with_capacity(n_steps);
-    let mut est_hist = Vec::with_capacity(n_steps);
-    while t < t_span[1] {
-        // Simulation loop!
-        // Dynamics update -> Sensor update -> estimator update -> controller update ->
-        x = rk4(
-            &(|t_local: f64, x: StateVector| {
-                let e = epoch_0 + Unit::Second * t_local;
-                plant.derivative(x, &almanac, e)
-            }),
-            t,
-            dt,
-            x,
-        );
-        println!("{x}");
-        // Sensor update based on state
-        let sensor_n = sensor_dynamics(x);
-
-        // Kalman Update/Predict
-        gnc.estimator.predict();
-        gnc.estimator.update(sensor_n);
-
-        // Feeding estimated state into controller for controller update
-        // let estimator_n = gnc.estimator.get_estimate();
-        // u = gnc.controller.control(estimator_n);
-
-        // Step sim forward in time
-        t += dt;
-        // epoch += dt * Unit::Second;
-        t_hist.push(t);
-        x_hist.push(x);
-        // u_hist.push(u);
-        est_hist.push(gnc.estimator.get_estimate());
-    }
-    (t_hist, x_hist, est_hist)
+    run(
+        &mut world,
+        &mut swarm,
+        &models,
+        &mut comm_graph,
+        t_span[1],
+        dt,
+        save_every,
+        full_covariance_flag,
+        independent,
+        centralized,
+        ci,
+    )
 }
