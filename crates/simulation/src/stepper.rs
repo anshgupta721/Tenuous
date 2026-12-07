@@ -8,7 +8,7 @@ use onboard_software::filters::ekf::BaseEKF;
 use onboard_software::measurements::{LinearMeasurement, Models};
 use onboard_software::swarms::independent_swarm::IndependentSwarm;
 use onboard_software::swarms::swarm_navigation::SwarmNavigation;
-use sensors::sensors::{
+use sensor_models::sensors::{
     POS_SIGMA, PosVelSensor, Sensor, SensorID, SpacecraftSuite, SwarmSensors, VEL_SIGMA,
     sensor_rng_generator,
 };
