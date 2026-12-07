@@ -111,7 +111,7 @@ impl World {
             .chunks_exact(3)
             .map(|f| [f[0], f[1], f[2]])
             .collect();
-        
+
         // Conduct BVH on the asteroid
         eprintln!(
             "models={} verts={} indices={} path={}",
@@ -121,11 +121,13 @@ impl World {
             SHAPE_MODEL
         );
         let trimesh: TriMesh = TriMesh::new(vertices, indices).unwrap();
-        
-        let max_r = mesh.positions
+
+        let max_r = mesh
+            .positions
             .chunks_exact(3)
             .map(|p| ((p[0] as f64).powi(2) + (p[1] as f64).powi(2) + (p[2] as f64).powi(2)).sqrt())
-            .fold(0.0, f64::max) * SHAPE_SCALE;
+            .fold(0.0, f64::max)
+            * SHAPE_SCALE;
         eprintln!("max vertex radius = {max_r} (expect roughly 250-300 for Bennu in meters)");
         Self {
             almanac,
@@ -203,9 +205,9 @@ impl World {
                     Vec3::new(origin.x, origin.y, origin.z),
                     Vec3::new(range_vector.x, range_vector.y, range_vector.z),
                 );
-                let visible  = self.shape.cast_local_ray(&ray, 1.0, true).is_none();
+                let visible = self.shape.cast_local_ray(&ray, 1.0, true).is_none();
                 // passing in negation of blocked because it reads boolean as available/not available
-                comm_graph.set_visibility(i, j, visible );
+                comm_graph.set_visibility(i, j, visible);
             }
         }
     }

@@ -12,15 +12,15 @@ use onboard_software::swarms::ci_swarm::CovarianceIntersectionSwarm;
 use onboard_software::swarms::independent_swarm::IndependentSwarm;
 use onboard_software::swarms::swarm_navigation::SwarmNavigation;
 use sensor_models::sensors::{
-    POS_SIGMA, PosVelSensor, Sensor, SensorID, SpacecraftSuite, SwarmSensors, VEL_SIGMA,
-    sensor_rng_generator, SensorVector,
+    POS_SIGMA, PosVelSensor, Sensor, SensorID, SensorVector, SpacecraftSuite, SwarmSensors,
+    VEL_SIGMA, sensor_rng_generator,
 };
 
 use crate::graph::Graph;
 use crate::plant::StateVector;
 
-use crate::world::World;
 use crate::history::History;
+use crate::world::World;
 
 pub struct NavRun<N: SwarmNavigation> {
     pub nav: N,
@@ -34,39 +34,43 @@ impl<N: SwarmNavigation> NavRun<N> {
         if full_cov {
             history.cov_full.extend(nav.covariance());
         }
-        Self {
-            nav,
-            history,
-        }
+        Self { nav, history }
     }
 
-    pub fn step(&mut self, world: &mut World, meas_models: &Models, sensor_measurements:  &[SensorVector], dt: f64, neighbors: &[Vec<bool>], full_covariance_flag: bool) -> Vec<f64> {
+    pub fn step(
+        &mut self,
+        world: &mut World,
+        meas_models: &Models,
+        sensor_measurements: &[SensorVector],
+        dt: f64,
+        neighbors: &[Vec<bool>],
+        full_covariance_flag: bool,
+    ) -> Vec<f64> {
         let n_craft = world.crafts.len();
         // Propagate every spacecraft forward
-            self.nav.predict(world.epoch(), dt, &world.almanac);
+        self.nav.predict(world.epoch(), dt, &world.almanac);
 
-            // Add the predict step covariance matrix to full covariance history
-            if full_covariance_flag {
-                self.history
-                    .cov_full
-                    .extend((0..n_craft).map(|i| self.nav.covariance()[i]));
-            }
+        // Add the predict step covariance matrix to full covariance history
+        if full_covariance_flag {
+            self.history
+                .cov_full
+                .extend((0..n_craft).map(|i| self.nav.covariance()[i]));
+        }
 
-            // Correct step using linear measurement
-            let nis = self.nav.correct(&meas_models.pos_vel, sensor_measurements);
+        // Correct step using linear measurement
+        let nis = self.nav.correct(&meas_models.pos_vel, sensor_measurements);
 
-            // Any future information fusion step here should be run based on the communication graph
-            self.nav.fuse(neighbors);
+        // Any future information fusion step here should be run based on the communication graph
+        self.nav.fuse(neighbors);
 
-            nis
+        nis
     }
 
     pub fn record(&mut self, world: &World, nis: Vec<f64>, full_covariance_flag: bool) {
-        self.history.record(world, &self.nav, nis, full_covariance_flag);
+        self.history
+            .record(world, &self.nav, nis, full_covariance_flag);
     }
 }
-
-
 
 pub fn run(
     world: &mut World,
@@ -79,7 +83,7 @@ pub fn run(
     full_covariance_flag: bool,
     mut independent: NavRun<IndependentSwarm<BaseEKF>>,
     mut centralized: NavRun<CentralizedSwarm>,
-    mut covariance_intersection: NavRun<CovarianceIntersectionSwarm<CIFilter<BaseEKF>>>
+    mut covariance_intersection: NavRun<CovarianceIntersectionSwarm<CIFilter<BaseEKF>>>,
 ) -> Vec<History> {
     let n = ((t_end - world.t) / dt).ceil() as usize + 1;
     let n_craft = world.crafts.len();
@@ -111,8 +115,16 @@ pub fn run(
 
         // Step all navigation algorithms
         let ind_nis = independent.step(world, &models, &meas, dt, &neighbors, full_covariance_flag);
-        let cent_nis = centralized.step(world, &models, &meas, dt, &neighbors, full_covariance_flag);
-        let ci_nis = covariance_intersection.step(world, &models, &meas, dt, &neighbors, full_covariance_flag);
+        let cent_nis =
+            centralized.step(world, &models, &meas, dt, &neighbors, full_covariance_flag);
+        let ci_nis = covariance_intersection.step(
+            world,
+            &models,
+            &meas,
+            dt,
+            &neighbors,
+            full_covariance_flag,
+        );
 
         // Extract data and send it out
         independent.record(world, ind_nis, full_covariance_flag);
@@ -120,8 +132,11 @@ pub fn run(
         covariance_intersection.record(world, ci_nis, full_covariance_flag);
     }
 
-    vec![independent.history, centralized.history, covariance_intersection.history] 
-
+    vec![
+        independent.history,
+        centralized.history,
+        covariance_intersection.history,
+    ]
 }
 
 pub fn sim_stepper(
@@ -158,22 +173,34 @@ pub fn sim_stepper(
 
     let mut comm_graph = Graph::new(n_craft);
 
-    
     let n = ((t_span[1] - world.t) / dt).ceil() as usize;
 
-
-    let independent = NavRun::new(IndependentSwarm::<BaseEKF>::new(est_x_0.clone(), p_0.clone(), q.clone()), &world, n, full_covariance_flag);
-    let centralized = NavRun::new(CentralizedSwarm::new(est_x_0.clone(), p_0.clone(), q.clone()), &world, n, full_covariance_flag);
-    let ci = NavRun::new(CovarianceIntersectionSwarm::<CIFilter<BaseEKF>>::new(est_x_0, p_0, q), &world, n, full_covariance_flag);
-
+    let independent = NavRun::new(
+        IndependentSwarm::<BaseEKF>::new(est_x_0.clone(), p_0.clone(), q.clone()),
+        &world,
+        n,
+        full_covariance_flag,
+    );
+    let centralized = NavRun::new(
+        CentralizedSwarm::new(est_x_0.clone(), p_0.clone(), q.clone()),
+        &world,
+        n,
+        full_covariance_flag,
+    );
+    let ci = NavRun::new(
+        CovarianceIntersectionSwarm::<CIFilter<BaseEKF>>::new(est_x_0, p_0, q),
+        &world,
+        n,
+        full_covariance_flag,
+    );
 
     run(
         &mut world,
         &mut swarm,
-            &models,
-            &mut comm_graph,
-            t_span[1],
-            dt,
+        &models,
+        &mut comm_graph,
+        t_span[1],
+        dt,
         save_every,
         full_covariance_flag,
         independent,

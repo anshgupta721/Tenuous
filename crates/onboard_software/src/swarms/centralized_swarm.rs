@@ -1,6 +1,6 @@
-use std::collections::VecDeque;
 use anise::prelude::*;
 use nalgebra::{DMatrix, DVector, SMatrix, SVector};
+use std::collections::VecDeque;
 
 use crate::config::{EstimatorMatrix, EstimatorVector, GRAV_STATES, SC_STATES};
 use crate::filters::centralized_ekf::{CentralizedEKF, craft_index};
@@ -90,7 +90,7 @@ impl SwarmNavigation for CentralizedSwarm {
         let mut nis = Vec::with_capacity(y.len());
         let states = self.filter.state_dim();
         for i in 0..y.len() {
-            if !self.available[i]{
+            if !self.available[i] {
                 nis.push(f64::NAN);
                 continue;
             }
@@ -118,9 +118,7 @@ impl SwarmNavigation for CentralizedSwarm {
         nis
     }
 
-    fn fuse(&mut self, _neighbors: &[Vec<bool>]) {
-        
-    }
+    fn fuse(&mut self, _neighbors: &[Vec<bool>]) {}
 
     fn estimates(&self) -> Vec<EstimatorVector> {
         self.filter.get_estimate()

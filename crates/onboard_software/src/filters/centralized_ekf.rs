@@ -22,8 +22,12 @@ impl CentralizedEKF {
     pub fn n_craft(&self) -> usize {
         (self.mx.len() - GRAV_STATES) / SC_STATES
     }
-    pub fn state_dim(&self) -> usize { self.mx.len() }
-    pub fn mean(&self) -> &DVector<f64> { &self.mx }
+    pub fn state_dim(&self) -> usize {
+        self.mx.len()
+    }
+    pub fn mean(&self) -> &DVector<f64> {
+        &self.mx
+    }
 
     /// NIS against the current covariance, no update
     pub fn nis(&self, h: &DMatrix<f64>, innov: &DVector<f64>, r: &DMatrix<f64>) -> f64 {
@@ -165,10 +169,7 @@ impl CentralizedEKF {
         let n = self.px.nrows();
         let i_n = DMatrix::<f64>::identity(n, n);
         let ikh = i_n - &kalman_gain * h;
-        self.px = &ikh
-            * &self.px
-            * &ikh.transpose()
-            + &kalman_gain * r * &kalman_gain.transpose();
+        self.px = &ikh * &self.px * &ikh.transpose() + &kalman_gain * r * &kalman_gain.transpose();
         mahalanobis_distance
     }
 

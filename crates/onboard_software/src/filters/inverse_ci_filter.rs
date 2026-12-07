@@ -49,9 +49,9 @@
 //         infos.push(own_info);
 //         infos.extend(gravity_msg.iter().map(|(_, info)| info.try_inverse().unwrap()));
 
-//         let mut 
+//         let mut
 //         let weights = ;
-//         let e 
+//         let e
 
 //         let own_w_info = weights[0] * own_info;
 

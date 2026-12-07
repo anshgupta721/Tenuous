@@ -68,8 +68,7 @@ where
         }
         nis_vector
     }
-    fn fuse(&mut self, neighbors: &[Vec<bool>])
-    {
+    fn fuse(&mut self, neighbors: &[Vec<bool>]) {
         let crafts = self.filters.len();
 
         let snapshot: Vec<(GravityVector, GravityMatrix)> = self
@@ -94,5 +93,3 @@ where
         }
     }
 }
-
-

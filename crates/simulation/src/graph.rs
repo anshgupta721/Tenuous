@@ -8,9 +8,7 @@ impl Graph {
         for i in 0..size {
             graph[i][i] = false;
         }
-        Self {
-            graph
-        }
+        Self { graph }
     }
 
     pub fn set_visibility(&mut self, craft1: usize, craft2: usize, value: bool) {

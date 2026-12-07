@@ -1,4 +1,3 @@
-
 use estimation::analysis::statistics::squared_mahalanobis_distance;
 
 use onboard_software::config::{EstimatorMatrix, EstimatorVector, GRAV_STATES, SC_STATES};
@@ -97,7 +96,7 @@ impl History {
             self.cov_full
                 .extend((0..n_craft).map(|i| swarm_navigation.covariance()[i]));
         }
-        
+
         // Save data from each spacecraft
         // Save truth and estimates
         self.t.push(world.t);

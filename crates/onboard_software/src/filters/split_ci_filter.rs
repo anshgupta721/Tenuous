@@ -109,7 +109,8 @@ impl GravityFusion for SplitCIFilter {
             .copy_from(&m_fused);
         self.mx = x_final;
 
-        let floor = GravityMatrix::from_diagonal(&p_fused.diagonal().map(|v| v * self.p_i_floor_frac));
+        let floor =
+            GravityMatrix::from_diagonal(&p_fused.diagonal().map(|v| v * self.p_i_floor_frac));
         self.p_independent
             .fixed_view_mut::<GRAV_STATES, GRAV_STATES>(SC_STATES, SC_STATES)
             .copy_from(&floor);
@@ -117,7 +118,6 @@ impl GravityFusion for SplitCIFilter {
         self.p_correlated
             .fixed_view_mut::<GRAV_STATES, GRAV_STATES>(SC_STATES, SC_STATES)
             .copy_from(&(p_fused - floor));
-
     }
 }
 

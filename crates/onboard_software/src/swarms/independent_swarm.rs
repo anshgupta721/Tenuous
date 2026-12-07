@@ -46,9 +46,8 @@ impl<F: Filter> SwarmNavigation for IndependentSwarm<F> {
         }
         vec
     }
-    
-    fn fuse(&mut self, _neighbors: &[Vec<bool>]) {
-    }
+
+    fn fuse(&mut self, _neighbors: &[Vec<bool>]) {}
 
     fn estimates(&self) -> Vec<EstimatorVector> {
         let mut ests: Vec<EstimatorVector> = Vec::new();

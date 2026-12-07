@@ -42,7 +42,7 @@ impl<F: Filter> GravityFusion for CIFilter<F> {
             .fixed_rows::<GRAV_STATES>(SC_STATES)
             .into()
     }
-    
+
     fn gravity_covariance(&self) -> GravityMatrix {
         self.filter
             .covariance()

@@ -155,11 +155,15 @@ fn history_to_pydict<'py>(
         )?,
     )?;
 
-    let n_graph = if n_craft > 0 { history.graph.len() / (n_craft * n_craft) } else { 0 };
+    let n_graph = if n_craft > 0 {
+        history.graph.len() / (n_craft * n_craft)
+    } else {
+        0
+    };
     let graph = ArrayD::from_shape_vec(IxDyn(&[n_graph, n_craft, n_craft]), history.graph)
         .map_err(|e| PyValueError::new_err(format!("bad graph shape: {e}")))?;
     d.set_item("graph", graph.into_pyarray(py))?;
-    
+
     Ok(d)
 }
 

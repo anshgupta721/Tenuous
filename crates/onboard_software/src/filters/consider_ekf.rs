@@ -4,7 +4,7 @@ use anise::prelude::*;
 
 use estimation::analysis::statistics::squared_mahalanobis_distance;
 
-use crate::config::{EstimatorMatrix, EstimatorVector, EST_STATES, SC_STATES};
+use crate::config::{EST_STATES, EstimatorMatrix, EstimatorVector, SC_STATES};
 use crate::filters::filter::Filter;
 use crate::measurements::MeasurementModel;
 use crate::propagator::GravityDynamics;
@@ -30,7 +30,9 @@ impl ConsiderEKF {
         fw
     }
 
-    fn mask_consider<const M: usize>(mut kalman_gain: SMatrix<f64, EST_STATES, M>) -> SMatrix<f64, EST_STATES, M>{
+    fn mask_consider<const M: usize>(
+        mut kalman_gain: SMatrix<f64, EST_STATES, M>,
+    ) -> SMatrix<f64, EST_STATES, M> {
         kalman_gain.rows_range_mut(SC_STATES..).fill(0.0);
         kalman_gain
     }
@@ -77,14 +79,12 @@ impl Filter for ConsiderEKF {
         let pzz = observation_jacobian * self.px * observation_jacobian.transpose() + r; // R should eventually change to noise jacobian when noise isn't additive
         let kalman_gain = pxz * pzz.try_inverse().expect("P_zz is singular");
         let masked_kalman_gain = Self::mask_consider(kalman_gain);
-        
+
         self.mx = self.mx + masked_kalman_gain * innov;
         let i_n = EstimatorMatrix::identity();
         // Joseph form update
         let ikh = i_n - masked_kalman_gain * observation_jacobian;
-        self.px = ikh
-            * self.px
-            * ikh.transpose()
+        self.px = ikh * self.px * ikh.transpose()
             + masked_kalman_gain * r * masked_kalman_gain.transpose();
         // Return the Normalized Innovation Squared (NIS)
         squared_mahalanobis_distance(innov, pzz).unwrap_or(f64::NAN)

@@ -77,10 +77,7 @@ impl Filter for BaseEKF {
         let i_n = EstimatorMatrix::identity();
         // Joseph form update
         let ikh = i_n - kalman_gain * observation_jacobian;
-        self.px = ikh
-            * self.px
-            * ikh.transpose()
-            + kalman_gain * r * kalman_gain.transpose();
+        self.px = ikh * self.px * ikh.transpose() + kalman_gain * r * kalman_gain.transpose();
         // Return the Normalized Innovation Squared (NIS)
         squared_mahalanobis_distance(innov, pzz).unwrap_or(f64::NAN)
     }
