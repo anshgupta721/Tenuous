@@ -25,36 +25,93 @@ from pyfrontend import pysim_runner  # pylint: disable=no-name-in-module  # type
 
 # OUTPUT_CSV = "sim_output.csv"
 
-def one_run(run, base_seed, epoch_0, x_0, p0, q0, nominal_gravity,
-             nominal_gravity_cov, nominal_est, t_span, dt, save_every, full_cov):
+
+def one_run(
+    run,
+    base_seed,
+    epoch_0,
+    x_0,
+    p0,
+    q0,
+    nominal_gravity,
+    nominal_gravity_cov,
+    nominal_est,
+    t_span,
+    dt,
+    save_every,
+    full_cov,
+):
     crafts, craft_states = x_0.shape
     seed = base_seed + run
     rng = np.random.default_rng(seed)
 
     true_gravity = rng.multivariate_normal(nominal_gravity, nominal_gravity_cov)
     # true_gravity[nominal_est.shape[1]:] = 0.0
-    sc_noise = np.array([
-        rng.multivariate_normal(np.zeros(craft_states),
-                                p0[c, :craft_states, :craft_states])
-        for c in range(crafts)
-    ])
+    sc_noise = np.array(
+        [
+            rng.multivariate_normal(
+                np.zeros(craft_states), p0[c, :craft_states, :craft_states]
+            )
+            for c in range(crafts)
+        ]
+    )
     est_x_0 = np.concatenate((x_0 + sc_noise, nominal_est), axis=1)
 
-    out = pysim_runner(epoch_0, x_0, est_x_0, p0, q0, true_gravity,
-                       list(t_span), dt, save_every, full_cov, seed)
+    out = pysim_runner(
+        epoch_0,
+        x_0,
+        est_x_0,
+        p0,
+        q0,
+        true_gravity,
+        list(t_span),
+        dt,
+        save_every,
+        full_cov,
+        seed,
+    )
     return out, true_gravity
 
 
-def run_monte_carlo(n_runs, epoch_0, x_0, p0, q0, estimated_degree, nominal_gravity,
-                    nominal_gravity_cov, t_span, dt, save_every,
-                    base_seed=0, full_cov=False, workers=1):
+def run_monte_carlo(
+    n_runs,
+    epoch_0,
+    x_0,
+    p0,
+    q0,
+    estimated_degree,
+    nominal_gravity,
+    nominal_gravity_cov,
+    t_span,
+    dt,
+    save_every,
+    base_seed=0,
+    full_cov=False,
+    workers=1,
+):
     crafts = x_0.shape[0]
     nominal_est = np.repeat(
-        nominal_gravity[None, : length_from_degree(estimated_degree) + 1], crafts, axis=0)
+        nominal_gravity[None, : length_from_degree(estimated_degree) + 1],
+        crafts,
+        axis=0,
+    )
 
     def task(run):
-        return one_run(run, base_seed, epoch_0, x_0, p0, q0, nominal_gravity,
-                        nominal_gravity_cov, nominal_est, t_span, dt, save_every, full_cov)
+        return one_run(
+            run,
+            base_seed,
+            epoch_0,
+            x_0,
+            p0,
+            q0,
+            nominal_gravity,
+            nominal_gravity_cov,
+            nominal_est,
+            t_span,
+            dt,
+            save_every,
+            full_cov,
+        )
 
     if workers == 1:
         pairs = [task(r) for r in range(n_runs)]
@@ -65,10 +122,23 @@ def run_monte_carlo(n_runs, epoch_0, x_0, p0, q0, estimated_degree, nominal_grav
     results, true_fields = zip(*pairs)
     return list(results), np.asarray(true_fields)
 
-def plot_nav(nav, dicts, truth_states, true_fields, t, plots, picks, prior_sigma,
-             crafts, craft_states, est_grav_states, save_dir=None):
+
+def plot_nav(
+    nav,
+    dicts,
+    truth_states,
+    true_fields,
+    t,
+    plots,
+    picks,
+    prior_sigma,
+    crafts,
+    craft_states,
+    est_grav_states,
+    save_dir=None,
+):
     """All plots for one swarm navigator."""
-    est = np.asarray([d[nav]["estimates"] for d in dicts])   # (runs, T, craft, EST)
+    est = np.asarray([d[nav]["estimates"] for d in dicts])  # (runs, T, craft, EST)
     var = np.asarray([d[nav]["var"] for d in dicts])
     grav_units = ["m³/s²"] + ["-"] * (est_grav_states - 1)
 
@@ -79,29 +149,41 @@ def plot_nav(nav, dicts, truth_states, true_fields, t, plots, picks, prior_sigma
 
     for craft in range(crafts):
         plot_run_overlay(
-            t, err_sc_all[picks, :, craft], sig_sc_all[picks, :, craft].mean(axis=0),
-            plots.sc_state_names, plots.sc_units,
-            f"[{nav}] Spacecraft error, craft {craft}", (12, 8))
+            t,
+            err_sc_all[picks, :, craft],
+            sig_sc_all[picks, :, craft].mean(axis=0),
+            plots.sc_state_names,
+            plots.sc_units,
+            f"[{nav}] Spacecraft error, craft {craft}",
+            (12, 8),
+        )
         plot_run_overlay(
-            t, err_g_all[picks, :, craft], sig_g_all[picks, :, craft].mean(axis=0),
-            plots.grav_state_names, grav_units,
-            f"[{nav}] Gravity error, craft {craft}", (12, 8))
-
+            t,
+            err_g_all[picks, :, craft],
+            sig_g_all[picks, :, craft].mean(axis=0),
+            plots.grav_state_names,
+            grav_units,
+            f"[{nav}] Gravity error, craft {craft}",
+            (12, 8),
+        )
 
     nees = {
         "spacecraft": np.asarray([d[nav]["nees_sc"] for d in dicts]),
-        "gravity":    np.asarray([d[nav]["nees_grav_par"] for d in dicts]),
-        "full":       np.asarray([d[nav]["nees_full"] for d in dicts]),
+        "gravity": np.asarray([d[nav]["nees_grav_par"] for d in dicts]),
+        "full": np.asarray([d[nav]["nees_full"] for d in dicts]),
     }
-    dims = {"spacecraft": craft_states, "gravity": est_grav_states,
-            "full": craft_states + est_grav_states}
+    dims = {
+        "spacecraft": craft_states,
+        "gravity": est_grav_states,
+        "full": craft_states + est_grav_states,
+    }
     plot_chi2(t, nees, dims, f"NEES [{nav}]")
 
     if save_dir:
         os.makedirs(save_dir, exist_ok=True)
         for i, num in enumerate(plt.get_fignums()):
             plt.figure(num).savefig(f"{save_dir}/{nav}_{i}.png", dpi=150)
-        plt.close("all")   # avoid mixing figures across navs
+        plt.close("all")  # avoid mixing figures across navs
     return err_g_all[..., 1:]
 
 
@@ -158,12 +240,27 @@ if __name__ == "__main__":
     n_runs = 1
     runs_to_plot = 1
 
-    NAVS = ("independent", "centralized", "covariance_intersection")  # match Rust NAV_NAMES
+    NAVS = (
+        "independent",
+        "centralized",
+        "covariance_intersection",
+    )  # match Rust NAV_NAMES
     workers = min(n_runs, os.cpu_count() or 1)
     dicts, true_fields = run_monte_carlo(
-        n_runs, epoch_0, truth_x_0, p_0, q, estimated_degree,
-        nominal_gravity_field, truth_gravity_cov, t_span, dt, save_every,
-        base_seed=seed, full_cov=True, workers=workers,
+        n_runs,
+        epoch_0,
+        truth_x_0,
+        p_0,
+        q,
+        estimated_degree,
+        nominal_gravity_field,
+        truth_gravity_cov,
+        t_span,
+        dt,
+        save_every,
+        base_seed=seed,
+        full_cov=True,
+        workers=workers,
     )
 
     def stack(nav, key):
@@ -175,15 +272,14 @@ if __name__ == "__main__":
             bad = np.where(np.isnan(a).any(axis=1))[0]
             # print(f"{nav:26s} {key:14s} first NaN:", bad[0] if len(bad) else None, "of", a.shape[0])
 
-
     # Communication graph check (graph is shared, so read it from the first navigator)
-    g = np.asarray(dicts[0][NAVS[0]]["graph"]).astype(bool)      # (T-1, n_craft, n_craft)
+    g = np.asarray(dicts[0][NAVS[0]]["graph"]).astype(bool)  # (T-1, n_craft, n_craft)
     link = g[:, 0, 1]
     print(f"link 0-1 up: {link.mean():.1%} of steps")
     print("symmetric:", np.array_equal(g, g.transpose(0, 2, 1)))
     print("link changes:", int(np.count_nonzero(np.diff(link.astype(int)))))
 
-    t_graph = dicts[0][NAVS[0]]["t"][1:]                         # graph[k] lines up with t[k + 1]
+    t_graph = dicts[0][NAVS[0]]["t"][1:]  # graph[k] lines up with t[k + 1]
     fig_link, ax = plt.subplots(figsize=(8, 2.5))
     ax.step(t_graph, link, where="post")
     ax.set_xlabel("Time (s)")
@@ -196,29 +292,53 @@ if __name__ == "__main__":
     truth_states = np.asarray([d[NAVS[0]]["truth"] for d in dicts])
     plot_orbit_3d(truth_states[0], (10, 8), plots)
     plt.show()
-    plt.close("all")   # truth is shared, plot once
+    plt.close("all")  # truth is shared, plot once
 
-    picks = np.sort(np.random.default_rng(0).choice(
-        n_runs, size=min(runs_to_plot, n_runs), replace=False))
-    
+    picks = np.sort(
+        np.random.default_rng(0).choice(
+            n_runs, size=min(runs_to_plot, n_runs), replace=False
+        )
+    )
+
     prior_sigma = np.sqrt(np.diag(truth_gravity_cov))[:EST_GRAV_STATES]
     errors_t = {}
     for nav in NAVS:
-        errors_t[nav] = plot_nav(nav, dicts, truth_states, true_fields, t, plots, picks,
-                                 prior_sigma, CRAFTS, CRAFT_STATES, EST_GRAV_STATES,
-                                 save_dir="plots")
+        errors_t[nav] = plot_nav(
+            nav,
+            dicts,
+            truth_states,
+            true_fields,
+            t,
+            plots,
+            picks,
+            prior_sigma,
+            CRAFTS,
+            CRAFT_STATES,
+            EST_GRAV_STATES,
+            save_dir="plots",
+        )
 
-    final_errors = {nav: e[:, -1] for nav, e in errors_t.items()}   # (runs, crafts, n_coef)
+    final_errors = {
+        nav: e[:, -1] for nav, e in errors_t.items()
+    }  # (runs, crafts, n_coef)
 
-    fig = plot_grav_error_heatmap(final_errors, prior_sigma, estimated_degree,
-                                  shared_navs=("centralized",), csv_dir="plots/heatmap_csvs")
+    fig = plot_grav_error_heatmap(
+        final_errors,
+        prior_sigma,
+        estimated_degree,
+        shared_navs=("centralized",),
+        csv_dir="plots/heatmap_csvs",
+    )
     fig.savefig("plots/gravity_error_heatmap.png", dpi=200)
 
     fig = plot_grav_error_vs_degree(final_errors, prior_sigma, estimated_degree)
     fig.savefig("plots/rms_vs_degree.png", dpi=200)
 
-    fig = plot_grav_error_vs_time(errors_t, t, prior_sigma, estimated_degree,
-                                  degrees=range(2, estimated_degree + 1))
+    fig = plot_grav_error_vs_time(
+        errors_t,
+        t,
+        prior_sigma,
+        estimated_degree,
+        degrees=range(2, estimated_degree + 1),
+    )
     fig.savefig("plots/rms_vs_time.png", dpi=200)
-
-
