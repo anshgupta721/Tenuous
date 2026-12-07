@@ -1,5 +1,3 @@
-use std::range;
-
 use nalgebra::{Isometry3, Rotation3, SVector, Translation, UnitQuaternion};
 use rand::SeedableRng;
 use rand_chacha::ChaCha12Rng;
@@ -113,9 +111,24 @@ impl World {
             .chunks_exact(3)
             .map(|f| [f[0], f[1], f[2]])
             .collect();
+
         // Conduct BVH on the asteroid
+        eprintln!(
+            "models={} verts={} indices={} path={}",
+            models.len(),
+            mesh.positions.len() / 3,
+            mesh.indices.len(),
+            SHAPE_MODEL
+        );
         let trimesh: TriMesh = TriMesh::new(vertices, indices).unwrap();
 
+        let max_r = mesh
+            .positions
+            .chunks_exact(3)
+            .map(|p| ((p[0] as f64).powi(2) + (p[1] as f64).powi(2) + (p[2] as f64).powi(2)).sqrt())
+            .fold(0.0, f64::max)
+            * SHAPE_SCALE;
+        eprintln!("max vertex radius = {max_r} (expect roughly 250-300 for Bennu in meters)");
         Self {
             almanac,
             harmonics,
@@ -184,7 +197,7 @@ impl World {
         for i in 0..n_craft {
             for j in i + 1..n_craft {
                 // calculate position vector between spacecraft
-                let range_vector: SVector<f64, 3> = body_pos[i] - body_pos[j];
+                let range_vector: SVector<f64, 3> = body_pos[j] - body_pos[i];
                 // Shoot a ray along the vector and see if it hits the object
                 let origin = body_pos[i];
 
@@ -192,9 +205,9 @@ impl World {
                     Vec3::new(origin.x, origin.y, origin.z),
                     Vec3::new(range_vector.x, range_vector.y, range_vector.z),
                 );
-                let blocked = self.shape.cast_local_ray(&ray, 1.0, true).is_some();
-
-                comm_graph.set_visibility(i, j, blocked);
+                let visible = self.shape.cast_local_ray(&ray, 1.0, true).is_none();
+                // passing in negation of blocked because it reads boolean as available/not available
+                comm_graph.set_visibility(i, j, visible);
             }
         }
     }

@@ -15,19 +15,10 @@ pub struct BaseEKF {
     mx: EstimatorVector,
     px: EstimatorMatrix,
     process_noise: EstimatorMatrix,
-    // h: SMatrix<f64, MEASUREMENTS, EST_STATES>,
     dynamics: GravityDynamics,
 }
 
 impl BaseEKF {
-    pub fn get_estimate(&self) -> EstimatorVector {
-        self.mx
-    }
-
-    pub fn get_covariance(&self) -> EstimatorMatrix {
-        self.px
-    }
-
     fn process_noise_jacobian(&self) -> EstimatorMatrix {
         //  [1 0 0]
         //  [0 1 0]  *  dt (process noise scaled by dt)
@@ -77,7 +68,7 @@ impl Filter for BaseEKF {
         // Measurement noise matrix assigned
         let r = meas_model.noise(&self.mx);
         // Cross covariance calculated: P_{xz,k}^- = P_{xx,k}^i * H_x^T
-        let pxz = self.px * observation_jacobian.transpose(); // m x n matrix
+        let pxz = self.px * observation_jacobian.transpose(); // n * m matrix
         let pzz = observation_jacobian * self.px * observation_jacobian.transpose() + r; // R should eventually change to noise jacobian when noise isn't additive
         let kalman_gain = pxz * pzz.try_inverse().expect("P_zz is singular");
         self.mx = self.mx + kalman_gain * (z - mz);
@@ -85,23 +76,25 @@ impl Filter for BaseEKF {
         //     + kalman_gain * pzz * kalman_gain.transpose();
         let i_n = EstimatorMatrix::identity();
         // Joseph form update
-        self.px = (i_n - kalman_gain * observation_jacobian)
-            * self.px
-            * (i_n - kalman_gain * observation_jacobian).transpose()
-            + kalman_gain * r * kalman_gain.transpose();
+        let ikh = i_n - kalman_gain * observation_jacobian;
+        self.px = ikh * self.px * ikh.transpose() + kalman_gain * r * kalman_gain.transpose();
         // Return the Normalized Innovation Squared (NIS)
         squared_mahalanobis_distance(innov, pzz).unwrap_or(f64::NAN)
     }
 
-    fn set_estimate(&mut self, x: EstimatorVector, p: EstimatorMatrix) {
+    fn set_estimate(&mut self, x: EstimatorVector) {
         self.mx = x;
+    }
+
+    fn set_covariance(&mut self, p: EstimatorMatrix) {
         self.px = p;
     }
 
     fn estimate(&self) -> EstimatorVector {
-        BaseEKF::get_estimate(&self)
+        self.mx
     }
+
     fn covariance(&self) -> EstimatorMatrix {
-        BaseEKF::get_covariance(&self)
+        self.px
     }
 }

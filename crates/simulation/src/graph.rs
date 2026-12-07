@@ -4,9 +4,11 @@ pub struct Graph {
 
 impl Graph {
     pub fn new(size: usize) -> Self {
-        Self {
-            graph: vec![vec![true; size]; size],
+        let mut graph = vec![vec![true; size]; size];
+        for i in 0..size {
+            graph[i][i] = false;
         }
+        Self { graph }
     }
 
     pub fn set_visibility(&mut self, craft1: usize, craft2: usize, value: bool) {

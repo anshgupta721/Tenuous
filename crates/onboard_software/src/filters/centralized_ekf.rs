@@ -1,11 +1,10 @@
 use anise::prelude::*;
-use nalgebra::{DMatrix, DVector, SMatrix, SVector};
+use nalgebra::{DMatrix, DVector, SMatrix};
 
-use crate::config::{EstimatorMatrix, EstimatorVector, GRAV_STATES, SC_STATES};
-use crate::measurements::MeasurementModel;
+use crate::config::{EST_STATES, EstimatorMatrix, EstimatorVector, GRAV_STATES, SC_STATES};
 use crate::propagator::GravityDynamics;
 
-fn craft_index(i: usize) -> usize {
+pub fn craft_index(i: usize) -> usize {
     GRAV_STATES + SC_STATES * i
 }
 
@@ -20,8 +19,20 @@ pub struct CentralizedEKF {
 }
 
 impl CentralizedEKF {
-    fn n_craft(&self) -> usize {
+    pub fn n_craft(&self) -> usize {
         (self.mx.len() - GRAV_STATES) / SC_STATES
+    }
+    pub fn state_dim(&self) -> usize {
+        self.mx.len()
+    }
+    pub fn mean(&self) -> &DVector<f64> {
+        &self.mx
+    }
+
+    /// NIS against the current covariance, no update
+    pub fn nis(&self, h: &DMatrix<f64>, innov: &DVector<f64>, r: &DMatrix<f64>) -> f64 {
+        let pzz = h * &self.px * h.transpose() + r;
+        (innov.transpose() * pzz.try_inverse().expect("P_zz is singular") * innov)[(0, 0)]
     }
 
     /// Takes in the craft number and outputs the estimator vector
@@ -116,7 +127,7 @@ impl CentralizedEKF {
             // Propagate each spacecraft forward then set up new mx and px
             let (next, local_phi) =
                 self.dynamics
-                    .propagate(&self.local_state(sc_state_index), epoch, dt, almanac);
+                    .propagate(&self.local_state(i), epoch, dt, almanac);
 
             self.mx
                 .rows_mut(sc_state_index, SC_STATES)
@@ -140,7 +151,7 @@ impl CentralizedEKF {
         self.px = &phi * &self.px * &phi.transpose() + discrete_process_noise;
     }
 
-    fn local_correct(
+    pub fn local_correct(
         &mut self,
         h: &DMatrix<f64>,     // M x STATES
         innov: &DVector<f64>, // M
@@ -153,43 +164,45 @@ impl CentralizedEKF {
             * innov)[(0, 0)];
         let kalman_gain = &pxz * pzz.clone().try_inverse().expect("P_zz is singular");
         self.mx = &self.mx + &kalman_gain * innov;
-        self.px = &self.px - &pxz * &kalman_gain.transpose() - &kalman_gain * &pxz.transpose()
-            + &kalman_gain * &pzz * &kalman_gain.transpose();
 
+        // Josephs form update
+        let n = self.px.nrows();
+        let i_n = DMatrix::<f64>::identity(n, n);
+        let ikh = i_n - &kalman_gain * h;
+        self.px = &ikh * &self.px * &ikh.transpose() + &kalman_gain * r * &kalman_gain.transpose();
         mahalanobis_distance
     }
 
-    pub fn correct<const M: usize, Meas: MeasurementModel<M>>(
-        &mut self,
-        meas_model: &Meas,
-        z: &[SVector<f64, M>],
-    ) -> Vec<f64> {
-        // process the measurements of every spacecraft and calculate cross and innovation covariance
-        let states = self.mx.len();
-        let mut mahalanobs = Vec::new();
-        for i in 0..self.n_craft() {
-            let local_state = self.local_state(i);
+    // pub fn correct<const M: usize, Meas: MeasurementModel<M>>(
+    //     &mut self,
+    //     meas_model: &Meas,
+    //     z: &[SVector<f64, M>],
+    // ) -> Vec<f64> {
+    //     // process the measurements of every spacecraft and calculate cross and innovation covariance
+    //     let states = self.mx.len();
+    //     let mut mahalanobs = Vec::new();
+    //     for i in 0..self.n_craft() {
+    //         let local_state = self.local_state(i);
 
-            let mz_local = meas_model.predict(&local_state);
-            // Observation jacobian
-            let h_local = meas_model.jacobian(&local_state);
-            let r = meas_model.noise(&local_state);
-            let innov = z[i] - mz_local;
-            let sc_state_index = craft_index(i);
-            let row = M * i;
-            let mut h = DMatrix::<f64>::zeros(M, states);
+    //         let mz_local = meas_model.predict(&local_state);
+    //         // Observation jacobian
+    //         let h_local = meas_model.jacobian(&local_state);
+    //         let r = meas_model.noise(&local_state);
+    //         let innov = z[i] - mz_local;
+    //         let sc_state_index = craft_index(i);
+    //         let mut h = DMatrix::<f64>::zeros(M, states);
 
-            h.view_mut((row, sc_state_index), (M, states))
-                .copy_from(&h_local.fixed_columns::<SC_STATES>(0));
-            h.view_mut((0, 0), (M, GRAV_STATES))
-                .copy_from(&h_local.fixed_columns::<GRAV_STATES>(SC_STATES));
+    //         h.view_mut((0, sc_state_index), (M, SC_STATES))
+    //             .copy_from(&h_local.fixed_columns::<SC_STATES>(0));
+    //         h.view_mut((0, 0), (M, GRAV_STATES))
+    //             .copy_from(&h_local.fixed_columns::<GRAV_STATES>(SC_STATES));
 
-            mahalanobs.push(self.local_correct(
-                &h,
-                &DVector::from_column_slice(innov.as_slice()),
-                &DMatrix::from_column_slice(M, M, r.as_slice()),
-            ));
-        }
-        mahalanobs
-    }
+    //         mahalanobs.push(self.local_correct(
+    //             &h,
+    //             &DVector::from_column_slice(innov.as_slice()),
+    //             &DMatrix::from_column_slice(M, M, r.as_slice()),
+    //         ));
+    //     }
+    //     mahalanobs
+    // }
 }

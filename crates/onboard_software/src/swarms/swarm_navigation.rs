@@ -2,7 +2,6 @@ use anise::prelude::*;
 use nalgebra::SVector;
 
 use crate::config::{EstimatorMatrix, EstimatorVector};
-use crate::filters::filter::Filter;
 use crate::measurements::MeasurementModel;
 
 pub trait SwarmNavigation {
@@ -15,8 +14,9 @@ pub trait SwarmNavigation {
     fn correct<const M: usize, Meas: MeasurementModel<M>>(
         &mut self,
         model: &Meas,
-        y: &Vec<SVector<f64, M>>,
+        y: &[SVector<f64, M>],
     ) -> Vec<f64>;
+    fn fuse(&mut self, neighbors: &[Vec<bool>]);
     fn estimates(&self) -> Vec<EstimatorVector>;
     fn covariance(&self) -> Vec<EstimatorMatrix>;
 }
