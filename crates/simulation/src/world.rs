@@ -114,7 +114,12 @@ impl World {
         
         // Conduct BVH on the asteroid
         let trimesh: TriMesh = TriMesh::new(vertices, indices).unwrap();
-
+        
+        let max_r = mesh.positions
+            .chunks_exact(3)
+            .map(|p| ((p[0] as f64).powi(2) + (p[1] as f64).powi(2) + (p[2] as f64).powi(2)).sqrt())
+            .fold(0.0, f64::max) * SHAPE_SCALE;
+        eprintln!("max vertex radius = {max_r} (expect roughly 250-300 for Bennu in meters)");
         Self {
             almanac,
             harmonics,
