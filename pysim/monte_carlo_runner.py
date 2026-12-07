@@ -14,6 +14,8 @@ from gravity_field import (
     length_from_degree,
     degree_from_length,
 )
+from plots.rms_per_degree import plot_grav_error_vs_degree
+from plots.rms_per_time import plot_grav_error_vs_time
 import os
 from concurrent.futures import ThreadPoolExecutor
 
@@ -30,6 +32,7 @@ def one_run(run, base_seed, epoch_0, x_0, p0, q0, nominal_gravity,
     rng = np.random.default_rng(seed)
 
     true_gravity = rng.multivariate_normal(nominal_gravity, nominal_gravity_cov)
+    true_gravity[nominal_est.shape[1]:] = 0.0
     sc_noise = np.array([
         rng.multivariate_normal(np.zeros(craft_states),
                                 p0[c, :craft_states, :craft_states])
@@ -93,14 +96,13 @@ def plot_nav(nav, dicts, truth_states, true_fields, t, plots, picks, prior_sigma
     dims = {"spacecraft": craft_states, "gravity": est_grav_states,
             "full": craft_states + est_grav_states}
     plot_chi2(t, nees, dims, f"NEES [{nav}]")
-    gravity_error_wo_mu = err_g_all[:, -1, :, 1:]
 
     if save_dir:
         os.makedirs(save_dir, exist_ok=True)
         for i, num in enumerate(plt.get_fignums()):
             plt.figure(num).savefig(f"{save_dir}/{nav}_{i}.png", dpi=150)
         plt.close("all")   # avoid mixing figures across navs
-    return gravity_error_wo_mu
+    return err_g_all[..., 1:]
 
 
 if __name__ == "__main__":
@@ -113,7 +115,7 @@ if __name__ == "__main__":
     truth_x_0 = np.array(
         [
             [1282.37, 0.0, 0.0, 0.0, 0.0617543738092, 0.0],
-            [0.0, 1282.37, 0.0, -0.0617543738092, 0.0, 0.0],
+            [-1282.37, 0.0, 0.0, 0.0, 0.0617543738092, 0.0],
         ]
     )
     truth_x_0 = np.atleast_2d(np.asarray(truth_x_0, dtype=np.float64))
@@ -150,7 +152,7 @@ if __name__ == "__main__":
 
     dt = 360
     save_every = 360
-    t_span = (0.0, 1000000)
+    t_span = (0.0, 5000000)
     seed = 42
 
     n_runs = 1
@@ -173,6 +175,22 @@ if __name__ == "__main__":
             bad = np.where(np.isnan(a).any(axis=1))[0]
             # print(f"{nav:26s} {key:14s} first NaN:", bad[0] if len(bad) else None, "of", a.shape[0])
 
+
+    # Communication graph check (graph is shared, so read it from the first navigator)
+    g = np.asarray(dicts[0][NAVS[0]]["graph"]).astype(bool)      # (T-1, n_craft, n_craft)
+    link = g[:, 0, 1]
+    print(f"link 0-1 up: {link.mean():.1%} of steps")
+    print("symmetric:", np.array_equal(g, g.transpose(0, 2, 1)))
+    print("link changes:", int(np.count_nonzero(np.diff(link.astype(int)))))
+
+    t_graph = dicts[0][NAVS[0]]["t"][1:]                         # graph[k] lines up with t[k + 1]
+    fig_link, ax = plt.subplots(figsize=(8, 2.5))
+    ax.step(t_graph, link, where="post")
+    ax.set_xlabel("Time (s)")
+    ax.set_ylabel("Link 0-1 up")
+    ax.set_ylim(-0.1, 1.1)
+    fig_link.savefig("plots/comm_link.png", dpi=150)
+
     plots = PlotConfig(length_unit="m")
     t = dicts[0][NAVS[0]]["t"]
     truth_states = np.asarray([d[NAVS[0]]["truth"] for d in dicts])
@@ -184,14 +202,23 @@ if __name__ == "__main__":
         n_runs, size=min(runs_to_plot, n_runs), replace=False))
     
     prior_sigma = np.sqrt(np.diag(truth_gravity_cov))[:EST_GRAV_STATES]
-    final_errors = {}
+    errors_t = {}
     for nav in NAVS:
-        final_errors[nav] = plot_nav(nav, dicts, truth_states, true_fields, t, plots, picks,
-                                    prior_sigma, CRAFTS, CRAFT_STATES, EST_GRAV_STATES,
-                                    save_dir="plots")
+        errors_t[nav] = plot_nav(nav, dicts, truth_states, true_fields, t, plots, picks,
+                                 prior_sigma, CRAFTS, CRAFT_STATES, EST_GRAV_STATES,
+                                 save_dir="plots")
+
+    final_errors = {nav: e[:, -1] for nav, e in errors_t.items()}   # (runs, crafts, n_coef)
 
     fig = plot_grav_error_heatmap(final_errors, prior_sigma, estimated_degree,
-                                shared_navs=("centralized",), csv_dir="plots/heatmap_csvs")
+                                  shared_navs=("centralized",), csv_dir="plots/heatmap_csvs")
     fig.savefig("plots/gravity_error_heatmap.png", dpi=200)
+
+    fig = plot_grav_error_vs_degree(final_errors, prior_sigma, estimated_degree)
+    fig.savefig("plots/rms_vs_degree.png", dpi=200)
+
+    fig = plot_grav_error_vs_time(errors_t, t, prior_sigma, estimated_degree,
+                                  degrees=range(2, estimated_degree + 1))
+    fig.savefig("plots/rms_vs_time.png", dpi=200)
 
 
