@@ -78,7 +78,7 @@ pub fn run(
     full_covariance_flag: bool,
     mut independent: NavRun<IndependentSwarm<BaseEKF>>,
     mut centralized: NavRun<CentralizedSwarm>,
-    mut covariance_intersection: NavRun<CovarianceIntersectionSwarm<CIFilter<ConsiderEKF>>>
+    mut covariance_intersection: NavRun<CovarianceIntersectionSwarm<CIFilter<BaseEKF>>>
 ) -> Vec<History> {
     let n = ((t_end - world.t) / dt).ceil() as usize + 1;
     let n_craft = world.crafts.len();
@@ -100,6 +100,9 @@ pub fn run(
         // Generate measurements for each spacecraft
         let meas = sensors.measurements(&world.crafts);
         let neighbors = comm_graph.get_graph();
+        independent.history.record_graph(&neighbors);
+        centralized.history.record_graph(&neighbors);
+        covariance_intersection.history.record_graph(&neighbors);
 
         // Give the centralized swarm the current graph before it steps
         centralized.nav.set_neighbors(&neighbors);
@@ -159,7 +162,7 @@ pub fn sim_stepper(
 
     let independent = NavRun::new(IndependentSwarm::<BaseEKF>::new(est_x_0.clone(), p_0.clone(), q.clone()), &world, n, full_covariance_flag);
     let centralized = NavRun::new(CentralizedSwarm::new(est_x_0.clone(), p_0.clone(), q.clone()), &world, n, full_covariance_flag);
-    let ci = NavRun::new(CovarianceIntersectionSwarm::<CIFilter<ConsiderEKF>>::new(est_x_0, p_0, q), &world, n, full_covariance_flag);
+    let ci = NavRun::new(CovarianceIntersectionSwarm::<CIFilter<BaseEKF>>::new(est_x_0, p_0, q), &world, n, full_covariance_flag);
 
 
     run(

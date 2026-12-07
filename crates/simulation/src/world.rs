@@ -113,6 +113,13 @@ impl World {
             .collect();
         
         // Conduct BVH on the asteroid
+        eprintln!(
+            "models={} verts={} indices={} path={}",
+            models.len(),
+            mesh.positions.len() / 3,
+            mesh.indices.len(),
+            SHAPE_MODEL
+        );
         let trimesh: TriMesh = TriMesh::new(vertices, indices).unwrap();
         
         let max_r = mesh.positions
@@ -188,7 +195,7 @@ impl World {
         for i in 0..n_craft {
             for j in i + 1..n_craft {
                 // calculate position vector between spacecraft
-                let range_vector: SVector<f64, 3> = body_pos[i] - body_pos[j];
+                let range_vector: SVector<f64, 3> = body_pos[j] - body_pos[i];
                 // Shoot a ray along the vector and see if it hits the object
                 let origin = body_pos[i];
 
@@ -196,9 +203,9 @@ impl World {
                     Vec3::new(origin.x, origin.y, origin.z),
                     Vec3::new(range_vector.x, range_vector.y, range_vector.z),
                 );
-                let blocked = self.shape.cast_local_ray(&ray, 1.0, true).is_some();
-
-                comm_graph.set_visibility(i, j, blocked);
+                let visible  = self.shape.cast_local_ray(&ray, 1.0, true).is_none();
+                // passing in negation of blocked because it reads boolean as available/not available
+                comm_graph.set_visibility(i, j, visible );
             }
         }
     }

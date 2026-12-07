@@ -20,6 +20,7 @@ pub struct History {
     pub snap_idx: Vec<usize>,    // step indices where full covariances are saved
     pub cov_snap: Vec<EstimatorMatrix>, // snap_idx.len() * n_craft, post-update
     pub cov_full: Vec<EstimatorMatrix>, // predict/update, only if full_cov is true
+    pub graph: Vec<u8>,
 }
 
 impl History {
@@ -37,6 +38,13 @@ impl History {
             snap_idx: Vec::new(),
             cov_snap: Vec::new(),
             cov_full: Vec::new(),
+            graph: Vec::new(),
+        }
+    }
+
+    pub fn record_graph(&mut self, neighbors: &[Vec<bool>]) {
+        for row in neighbors {
+            self.graph.extend(row.iter().map(|&b| b as u8));
         }
     }
 
