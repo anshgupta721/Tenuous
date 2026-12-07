@@ -32,7 +32,7 @@ def one_run(run, base_seed, epoch_0, x_0, p0, q0, nominal_gravity,
     rng = np.random.default_rng(seed)
 
     true_gravity = rng.multivariate_normal(nominal_gravity, nominal_gravity_cov)
-    true_gravity[nominal_est.shape[1]:] = 0.0
+    # true_gravity[nominal_est.shape[1]:] = 0.0
     sc_noise = np.array([
         rng.multivariate_normal(np.zeros(craft_states),
                                 p0[c, :craft_states, :craft_states])
