@@ -42,13 +42,14 @@ impl<N: SwarmNavigation> NavRun<N> {
         world: &mut World,
         meas_models: &Models,
         sensor_measurements: &[SensorVector],
+        epoch: Epoch,
         dt: f64,
         neighbors: &[Vec<bool>],
         full_covariance_flag: bool,
     ) -> Vec<f64> {
         let n_craft = world.crafts.len();
         // Propagate every spacecraft forward
-        self.nav.predict(world.epoch(), dt, &world.almanac);
+        self.nav.predict(epoch, dt, &world.almanac);
 
         // Add the predict step covariance matrix to full covariance history
         if full_covariance_flag {
@@ -94,7 +95,7 @@ pub fn run(
 
     for _ in 0..n {
         // Propagate all spacecraft from n to n+1
-        world.step(dt);
+        let epoch = world.step(dt);
 
         // Update pose of the shape
         world.update_shape_pose();
@@ -114,13 +115,14 @@ pub fn run(
         centralized.nav.set_neighbors(&neighbors);
 
         // Step all navigation algorithms
-        let ind_nis = independent.step(world, &models, &meas, dt, &neighbors, full_covariance_flag);
+        let ind_nis = independent.step(world, &models, &meas, epoch, dt, &neighbors, full_covariance_flag);
         let cent_nis =
-            centralized.step(world, &models, &meas, dt, &neighbors, full_covariance_flag);
+            centralized.step(world, &models, &meas, epoch, dt, &neighbors, full_covariance_flag);
         let ci_nis = covariance_intersection.step(
             world,
             &models,
             &meas,
+            epoch,
             dt,
             &neighbors,
             full_covariance_flag,
