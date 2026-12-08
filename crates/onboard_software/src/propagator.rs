@@ -93,7 +93,6 @@ impl GravityDynamics {
         let gradient_inertial: SMatrix<f64, 3, 3> = dcm_i2b.transpose() * gradient * dcm_i2b;
         let accel_partials = self.gravity.acceleration_partials::<SHM_PARAMS>(r_bf, mu);
 
-        let da_dmu = accel_inertial / mu;
         // Build vector of r_dot, v_dot, mu_dot, coeffs_dot
         let mut derivative = EstimatorVector::zeros();
         derivative.fixed_rows_mut::<3>(0).copy_from(&v);
@@ -102,10 +101,11 @@ impl GravityDynamics {
         //  [dv/dr, dv/dv, dv/dmu, dv/d(Cnm, Snm)]
 
         let mut jacobian = SMatrix::<f64, EST_STATES, EST_STATES>::zeros();
-
+        // identity matrix for mapping position_dot to velocity
         jacobian
             .fixed_view_mut::<3, 3>(0, 3)
             .copy_from(&SMatrix::<f64, 3, 3>::identity());
+        // Mapping accelerations onto position
         jacobian
             .fixed_view_mut::<3, 3>(3, 0)
             .copy_from(&gradient_inertial);
@@ -113,7 +113,7 @@ impl GravityDynamics {
         jacobian
             .fixed_view_mut::<3, SHM_PARAMS>(3, SC_STATES + 1)
             .copy_from(&(dcm_i2b.transpose() * accel_partials));
-        
+
         // [[0, 0, 0, 0, 0, 0]
         // ]]
 
