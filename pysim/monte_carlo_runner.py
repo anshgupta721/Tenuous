@@ -196,8 +196,11 @@ if __name__ == "__main__":
     sc_states = 6
     truth_x_0 = np.array(
         [
-            [1282.37, 0.0, 0.0, 0.0, 0.0617543738092, 0.0],
-            [-1282.37, 0.0, 0.0, 0.0, 0.0617543738092, 0.0],
+            [-3.1692472046834945,412.3953141001931,-729.7868654819404,0.03910188314933706,-0.060762273523674026,-0.034505965508815344],
+            [444.65341544090427,-1040.802573232927,236.57079297436422,-0.01718688207090233,0.0012303859951472453,0.060971641221451656],
+            [-521.4810255319568,404.45742665375127,1189.9418876146608,-0.016119531620416738,0.04867548280510919,-0.028252894560242926],
+            [-5.229815643764868,680.5248457454761,-1204.2767632866742,0.03014922274921362,-0.0468503092860619,-0.026605573862741035],
+            # [-1282.37, 0.0, 0.0, 0.0, 0.0617543738092, 0.0],
         ]
     )
     truth_x_0 = np.atleast_2d(np.asarray(truth_x_0, dtype=np.float64))
@@ -234,7 +237,7 @@ if __name__ == "__main__":
 
     dt = 360
     save_every = 360
-    t_span = (0.0, 1000000)
+    t_span = (0.0, 5000000)
     seed = 42
 
     n_runs = 1
@@ -274,18 +277,35 @@ if __name__ == "__main__":
 
     # Communication graph check (graph is shared, so read it from the first navigator)
     g = np.asarray(dicts[0][NAVS[0]]["graph"]).astype(bool)  # (T-1, n_craft, n_craft)
-    link = g[:, 0, 1]
-    print(f"link 0-1 up: {link.mean():.1%} of steps")
-    print("symmetric:", np.array_equal(g, g.transpose(0, 2, 1)))
-    print("link changes:", int(np.count_nonzero(np.diff(link.astype(int)))))
 
-    t_graph = dicts[0][NAVS[0]]["t"][1:]  # graph[k] lines up with t[k + 1]
-    fig_link, ax = plt.subplots(figsize=(8, 2.5))
-    ax.step(t_graph, link, where="post")
-    ax.set_xlabel("Time (s)")
-    ax.set_ylabel("Link 0-1 up")
-    ax.set_ylim(-0.1, 1.1)
-    fig_link.savefig("plots/comm_link.png", dpi=150)
+    rows, cols = np.triu_indices(CRAFTS, k=1)  # every unique pair i < j
+    links = g[:, rows, cols]  # (T-1, n_pairs)
+    labels = [f"{i}-{j}" for i, j in zip(rows, cols)]
+    n_pairs = len(labels)
+
+    print("symmetric:", np.array_equal(g, g.transpose(0, 2, 1)))
+    for label, link in zip(labels, links.T):
+        changes = np.count_nonzero(np.diff(link.astype(int)))
+        print(f"link {label}: up {link.mean():.1%} of steps, {changes} changes")
+
+    if n_pairs:  # a single craft has no links to plot
+        t_edges = dicts[0][NAVS[0]]["t"]  # T edges; graph[k] fills t[k] to t[k + 1]
+        fig_link, ax = plt.subplots(
+            figsize=(8, 1.5 + 0.3 * n_pairs), layout="constrained"
+        )
+        ax.pcolormesh(
+            t_edges,
+            np.arange(n_pairs + 1),
+            links.T.astype(float),
+            cmap="Greys",
+            vmin=0,
+            vmax=1,
+        )
+        ax.set_yticks(np.arange(n_pairs) + 0.5, labels)
+        ax.invert_yaxis()  # first pair on top
+        ax.set_xlabel("Time (s)")
+        ax.set_ylabel("Link (dark = up)")
+        fig_link.savefig("plots/comm_link.png", dpi=150)
 
     plots = PlotConfig(length_unit="m")
     t = dicts[0][NAVS[0]]["t"]
