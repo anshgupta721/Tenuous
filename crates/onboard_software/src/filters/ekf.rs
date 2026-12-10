@@ -2,8 +2,6 @@ use nalgebra::{SMatrix, SVector};
 
 use anise::prelude::*;
 
-use estimation::analysis::statistics::squared_mahalanobis_distance;
-
 use crate::config::{EstimatorMatrix, EstimatorVector};
 use crate::filters::filter::Filter;
 use crate::measurements::MeasurementModel;
@@ -45,6 +43,7 @@ impl Filter for BaseEKF {
         }
     }
 
+    #[inline]
     fn predict(&mut self, epoch: Epoch, dt: f64, almanac: &Almanac) {
         // Propagate mean estimate and state transition matrix forward using gravity dynamics
         let (mx_next, phi) = self.dynamics.propagate(&self.mx, epoch, dt, almanac);
@@ -55,6 +54,7 @@ impl Filter for BaseEKF {
         self.px = phi * self.px * phi.transpose() + discrete_process_noise;
     }
 
+    #[inline]
     fn update<const M: usize, Meas: MeasurementModel<M>>(
         &mut self,
         meas_model: &Meas,
@@ -70,7 +70,12 @@ impl Filter for BaseEKF {
         // Cross covariance calculated: P_{xz,k}^- = P_{xx,k}^i * H_x^T
         let pxz = self.px * observation_jacobian.transpose(); // n * m matrix
         let pzz = observation_jacobian * self.px * observation_jacobian.transpose() + r; // R should eventually change to noise jacobian when noise isn't additive
-        let kalman_gain = pxz * pzz.try_inverse().expect("P_zz is singular");
+        let innovation_cholesky = pzz.cholesky().expect("Innovation covariance is not positive definite");
+        let solved_innov = innovation_cholesky.solve(&innov);
+        let nis = innov.dot(&solved_innov);
+        let solved_pxz = innovation_cholesky.solve(&pxz.transpose());
+        let kalman_gain = solved_pxz.transpose();
+
         self.mx = self.mx + kalman_gain * (z - mz);
         // self.px = self.px - pxz * kalman_gain.transpose() - kalman_gain * pxz.transpose()
         //     + kalman_gain * pzz * kalman_gain.transpose();
@@ -79,21 +84,25 @@ impl Filter for BaseEKF {
         let ikh = i_n - kalman_gain * observation_jacobian;
         self.px = ikh * self.px * ikh.transpose() + kalman_gain * r * kalman_gain.transpose();
         // Return the Normalized Innovation Squared (NIS)
-        squared_mahalanobis_distance(innov, pzz).unwrap_or(f64::NAN)
+        nis
     }
 
+    #[inline]
     fn set_estimate(&mut self, x: EstimatorVector) {
         self.mx = x;
     }
 
+    #[inline]
     fn set_covariance(&mut self, p: EstimatorMatrix) {
         self.px = p;
     }
 
+    #[inline]
     fn estimate(&self) -> EstimatorVector {
         self.mx
     }
 
+    #[inline]
     fn covariance(&self) -> EstimatorMatrix {
         self.px
     }

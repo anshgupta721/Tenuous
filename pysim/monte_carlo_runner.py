@@ -13,6 +13,7 @@ from gravity_field import (
     load_gravity_field_covariance,
     length_from_degree,
     degree_from_length,
+    gravity_state_names,
 )
 from plots.rms_per_degree import plot_grav_error_vs_degree
 from plots.rms_per_time import plot_grav_error_vs_time
@@ -135,6 +136,7 @@ def plot_nav(
     crafts,
     craft_states,
     est_grav_states,
+    grav_names,
     save_dir=None,
 ):
     """All plots for one swarm navigator."""
@@ -161,7 +163,7 @@ def plot_nav(
             t,
             err_g_all[picks, :, craft],
             sig_g_all[picks, :, craft].mean(axis=0),
-            plots.grav_state_names,
+            grav_names,
             grav_units,
             f"[{nav}] Gravity error, craft {craft}",
             (12, 8),
@@ -192,7 +194,7 @@ if __name__ == "__main__":
     MEAN_COEFFS_STR = "pysim/data/chesley_coeffs.csv"
     COVAR_COEFFS_STR = "pysim/data/chesley_coeffs_covariance.csv"
     truth_degree = 10
-    estimated_degree = 2
+    estimated_degree = 5
     sc_states = 6
     truth_x_0 = np.array(
         [
@@ -231,7 +233,7 @@ if __name__ == "__main__":
     # print(p_single)
 
     p_0 = np.repeat(p_single[None], CRAFTS, axis=0)
-    Q0 = np.zeros((12, 12))
+    Q0 = np.zeros((N_STATES, N_STATES))
     Q0[:3, :3] = 1e-7**2 * np.eye(3)
     q = np.repeat(Q0[None], CRAFTS, axis=0)
 
@@ -306,13 +308,14 @@ if __name__ == "__main__":
         ax.set_xlabel("Time (s)")
         ax.set_ylabel("Link (dark = up)")
         fig_link.savefig("plots/comm_link.png", dpi=150)
-
+        plt.close(fig_link)
     plots = PlotConfig(length_unit="m")
     t = dicts[0][NAVS[0]]["t"]
     truth_states = np.asarray([d[NAVS[0]]["truth"] for d in dicts])
     plot_orbit_3d(truth_states[0], (10, 8), plots)
+    
     plt.show()
-    plt.close("all")  # truth is shared, plot once
+    # plt.close("all")  # truth is shared, plot once
 
     picks = np.sort(
         np.random.default_rng(0).choice(
@@ -335,6 +338,7 @@ if __name__ == "__main__":
             CRAFTS,
             CRAFT_STATES,
             EST_GRAV_STATES,
+            gravity_state_names(EST_GRAV_STATES, estimated_degree),
             save_dir="plots",
         )
 
