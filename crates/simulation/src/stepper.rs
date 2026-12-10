@@ -30,7 +30,7 @@ pub struct NavRun<N: SwarmNavigation> {
 impl<N: SwarmNavigation> NavRun<N> {
     pub fn new(nav: N, world: &World, steps: usize, full_cov: bool) -> Self {
         let n_craft = world.crafts.len();
-        let mut history = History::with_capacity(steps + 1, n_craft);
+        let mut history = History::with_capacity(steps, n_craft);
         if full_cov {
             history.cov_full.extend(nav.covariance());
         }
@@ -175,7 +175,7 @@ pub fn sim_stepper(
 
     let mut comm_graph = Graph::new(n_craft);
 
-    let n = ((t_span[1] - world.t) / dt).ceil() as usize;
+    let n = ((t_span[1] - world.t) / dt).ceil() as usize + 1;
 
     let independent = NavRun::new(
         IndependentSwarm::<BaseEKF>::new(est_x_0.clone(), p_0.clone(), q.clone()),
