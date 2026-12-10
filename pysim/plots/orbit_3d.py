@@ -29,4 +29,5 @@ def plot_orbit_3d(states, fig_size: tuple, cfg: PlotConfig):
 
     fig.tight_layout()
     fig.canvas.mpl_connect("motion_notify_event", lock_roll)
+    fig.savefig("plots/orbit_plot.png")
     return fig

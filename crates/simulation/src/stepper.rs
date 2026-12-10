@@ -30,7 +30,7 @@ pub struct NavRun<N: SwarmNavigation> {
 impl<N: SwarmNavigation> NavRun<N> {
     pub fn new(nav: N, world: &World, steps: usize, full_cov: bool) -> Self {
         let n_craft = world.crafts.len();
-        let mut history = History::with_capacity(steps + 1, n_craft);
+        let mut history = History::with_capacity(steps, n_craft);
         if full_cov {
             history.cov_full.extend(nav.covariance());
         }
@@ -42,13 +42,14 @@ impl<N: SwarmNavigation> NavRun<N> {
         world: &mut World,
         meas_models: &Models,
         sensor_measurements: &[SensorVector],
+        epoch: Epoch,
         dt: f64,
         neighbors: &[Vec<bool>],
         full_covariance_flag: bool,
     ) -> Vec<f64> {
         let n_craft = world.crafts.len();
         // Propagate every spacecraft forward
-        self.nav.predict(world.epoch(), dt, &world.almanac);
+        self.nav.predict(epoch, dt, &world.almanac);
 
         // Add the predict step covariance matrix to full covariance history
         if full_covariance_flag {
@@ -94,7 +95,7 @@ pub fn run(
 
     for _ in 0..n {
         // Propagate all spacecraft from n to n+1
-        world.step(dt);
+        let epoch = world.step(dt);
 
         // Update pose of the shape
         world.update_shape_pose();
@@ -114,13 +115,29 @@ pub fn run(
         centralized.nav.set_neighbors(&neighbors);
 
         // Step all navigation algorithms
-        let ind_nis = independent.step(world, &models, &meas, dt, &neighbors, full_covariance_flag);
-        let cent_nis =
-            centralized.step(world, &models, &meas, dt, &neighbors, full_covariance_flag);
+        let ind_nis = independent.step(
+            world,
+            &models,
+            &meas,
+            epoch,
+            dt,
+            &neighbors,
+            full_covariance_flag,
+        );
+        let cent_nis = centralized.step(
+            world,
+            &models,
+            &meas,
+            epoch,
+            dt,
+            &neighbors,
+            full_covariance_flag,
+        );
         let ci_nis = covariance_intersection.step(
             world,
             &models,
             &meas,
+            epoch,
             dt,
             &neighbors,
             full_covariance_flag,
@@ -173,7 +190,7 @@ pub fn sim_stepper(
 
     let mut comm_graph = Graph::new(n_craft);
 
-    let n = ((t_span[1] - world.t) / dt).ceil() as usize;
+    let n = ((t_span[1] - world.t) / dt).ceil() as usize + 1;
 
     let independent = NavRun::new(
         IndependentSwarm::<BaseEKF>::new(est_x_0.clone(), p_0.clone(), q.clone()),

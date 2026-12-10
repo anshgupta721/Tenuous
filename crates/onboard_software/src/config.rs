@@ -4,18 +4,23 @@ use nalgebra::{SMatrix, SVector};
 use anise::prelude::*;
 
 pub const SC_STATES: usize = 6;
-pub const SHM_DEGREE: usize = 2;
+pub const SHM_DEGREE: usize = 5;
 pub const SHM_PARAMS: usize = (SHM_DEGREE + 1) * (SHM_DEGREE + 1) - 4; // Estimator SHM degree
 pub const GRAV_STATES: usize = 1 + SHM_PARAMS;
 pub const EST_STATES: usize = SC_STATES + GRAV_STATES;
 
-pub const MU_BENNU_GUESS: f64 = 4.89044967462; // m
 pub const REF_RADIUS_SHM: f64 = 290.0;
 
 pub const INER_FRAME: Frame = Frame::new(2101955, orientations::J2000);
 pub const SUN_FRAME: Frame = SUN_J2000;
 const BENNU_ID: i32 = 2101955;
 pub const FIXED_FRAME: Frame = Frame::new(BENNU_ID, BENNU_ID);
+
+pub const SUN_MU: f64 = 1.327_124_400_412_794_2E20;
+
+pub const SC_MASS: f64 = 1500.0; // kg
+pub const SC_CS_AREA: f64 = 20.0; // m^2 changed
+pub const SC_REFLECTIVITY: f64 = 1.4;
 
 // pub const NU: usize = 3;
 

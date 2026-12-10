@@ -1,14 +1,22 @@
 use anise::prelude::*;
 use nalgebra::{SMatrix, SVector};
 
+use dynamics::forces::srp::srp_acceleration;
 use dynamics::gravity::gravity::SphericalHarmonics;
 use dynamics::gravity::spherical_harmonics::HarmonicCoeffs;
 use dynamics::integrators::rk4::rk4;
 
 use crate::config::{
     AugmentedVector, EST_MAT_LENGTH, EST_STATES, EstimatorMatrix, EstimatorVector, FIXED_FRAME,
-    INER_FRAME, REF_RADIUS_SHM, SC_STATES, SHM_DEGREE, SHM_PARAMS,
+    INER_FRAME, REF_RADIUS_SHM, SC_CS_AREA, SC_MASS, SC_REFLECTIVITY, SC_STATES, SHM_DEGREE,
+    SHM_PARAMS, SUN_FRAME, SUN_MU,
 };
+
+fn point_mass_acceleration(mu: f64, pos_body_fixed: SVector<f64, 3>) -> SVector<f64, 3> {
+    let r = pos_body_fixed.norm();
+    let common = -mu / r.powf(3.0);
+    pos_body_fixed * common
+}
 
 fn stack_state_and_stm(
     x: &EstimatorVector,
@@ -62,12 +70,26 @@ impl GravityDynamics {
 
         let r_bf = dcm_i2b * r;
 
+        let sun_pos_wrt_bennu = almanac
+            .translate(SUN_FRAME, INER_FRAME, epoch, None)
+            .unwrap()
+            .radius_km
+            * 1_000.0;
+        let srp_acceleration =
+            srp_acceleration(sun_pos_wrt_bennu, r, SC_CS_AREA / SC_MASS, SC_REFLECTIVITY);
+
         let (accel, gradient) = self.gravity.acceleration_and_gradient(r_bf, mu, &coeffs);
-        let accel_inertial = dcm_i2b.transpose() * accel;
+
+        let sun_grav_accel_inertial = point_mass_acceleration(SUN_MU, r - sun_pos_wrt_bennu)
+            - point_mass_acceleration(SUN_MU, -sun_pos_wrt_bennu);
+
+        let grav_inertial = dcm_i2b.transpose() * accel;
+        let accel_inertial = grav_inertial + sun_grav_accel_inertial + srp_acceleration;
+        let da_dmu = grav_inertial / mu;
+
         let gradient_inertial: SMatrix<f64, 3, 3> = dcm_i2b.transpose() * gradient * dcm_i2b;
         let accel_partials = self.gravity.acceleration_partials::<SHM_PARAMS>(r_bf, mu);
 
-        let da_dmu = accel_inertial / mu;
         // Build vector of r_dot, v_dot, mu_dot, coeffs_dot
         let mut derivative = EstimatorVector::zeros();
         derivative.fixed_rows_mut::<3>(0).copy_from(&v);
@@ -76,10 +98,11 @@ impl GravityDynamics {
         //  [dv/dr, dv/dv, dv/dmu, dv/d(Cnm, Snm)]
 
         let mut jacobian = SMatrix::<f64, EST_STATES, EST_STATES>::zeros();
-
+        // identity matrix for mapping position_dot to velocity
         jacobian
             .fixed_view_mut::<3, 3>(0, 3)
             .copy_from(&SMatrix::<f64, 3, 3>::identity());
+        // Mapping accelerations onto position
         jacobian
             .fixed_view_mut::<3, 3>(3, 0)
             .copy_from(&gradient_inertial);
