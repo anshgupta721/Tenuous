@@ -70,7 +70,9 @@ impl Filter for BaseEKF {
         // Cross covariance calculated: P_{xz,k}^- = P_{xx,k}^i * H_x^T
         let pxz = self.px * observation_jacobian.transpose(); // n * m matrix
         let pzz = observation_jacobian * self.px * observation_jacobian.transpose() + r; // R should eventually change to noise jacobian when noise isn't additive
-        let innovation_cholesky = pzz.cholesky().expect("Innovation covariance is not positive definite");
+        let innovation_cholesky = pzz
+            .cholesky()
+            .expect("Innovation covariance is not positive definite");
         let solved_innov = innovation_cholesky.solve(&innov);
         let nis = innov.dot(&solved_innov);
         let solved_pxz = innovation_cholesky.solve(&pxz.transpose());

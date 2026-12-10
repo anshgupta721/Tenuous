@@ -115,9 +115,24 @@ pub fn run(
         centralized.nav.set_neighbors(&neighbors);
 
         // Step all navigation algorithms
-        let ind_nis = independent.step(world, &models, &meas, epoch, dt, &neighbors, full_covariance_flag);
-        let cent_nis =
-            centralized.step(world, &models, &meas, epoch, dt, &neighbors, full_covariance_flag);
+        let ind_nis = independent.step(
+            world,
+            &models,
+            &meas,
+            epoch,
+            dt,
+            &neighbors,
+            full_covariance_flag,
+        );
+        let cent_nis = centralized.step(
+            world,
+            &models,
+            &meas,
+            epoch,
+            dt,
+            &neighbors,
+            full_covariance_flag,
+        );
         let ci_nis = covariance_intersection.step(
             world,
             &models,

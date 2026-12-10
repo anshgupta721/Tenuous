@@ -1,14 +1,15 @@
 use anise::prelude::*;
 use nalgebra::{SMatrix, SVector};
 
+use dynamics::forces::srp::srp_acceleration;
 use dynamics::gravity::gravity::SphericalHarmonics;
 use dynamics::gravity::spherical_harmonics::HarmonicCoeffs;
-use dynamics::forces::srp::srp_acceleration;
 use dynamics::integrators::rk4::rk4;
 
 use crate::config::{
     AugmentedVector, EST_MAT_LENGTH, EST_STATES, EstimatorMatrix, EstimatorVector, FIXED_FRAME,
-    INER_FRAME, REF_RADIUS_SHM, SC_STATES, SHM_DEGREE, SHM_PARAMS, SUN_FRAME, SUN_MU, SC_MASS, SC_CS_AREA, SC_REFLECTIVITY,
+    INER_FRAME, REF_RADIUS_SHM, SC_CS_AREA, SC_MASS, SC_REFLECTIVITY, SC_STATES, SHM_DEGREE,
+    SHM_PARAMS, SUN_FRAME, SUN_MU,
 };
 
 fn point_mass_acceleration(mu: f64, pos_body_fixed: SVector<f64, 3>) -> SVector<f64, 3> {
@@ -74,17 +75,13 @@ impl GravityDynamics {
             .unwrap()
             .radius_km
             * 1_000.0;
-        let srp_acceleration = srp_acceleration(
-            sun_pos_wrt_bennu,
-            r,
-            SC_CS_AREA / SC_MASS,
-            SC_REFLECTIVITY,
-        );
+        let srp_acceleration =
+            srp_acceleration(sun_pos_wrt_bennu, r, SC_CS_AREA / SC_MASS, SC_REFLECTIVITY);
 
         let (accel, gradient) = self.gravity.acceleration_and_gradient(r_bf, mu, &coeffs);
 
         let sun_grav_accel_inertial = point_mass_acceleration(SUN_MU, r - sun_pos_wrt_bennu)
-        - point_mass_acceleration(SUN_MU, -sun_pos_wrt_bennu);
+            - point_mass_acceleration(SUN_MU, -sun_pos_wrt_bennu);
 
         let grav_inertial = dcm_i2b.transpose() * accel;
         let accel_inertial = grav_inertial + sun_grav_accel_inertial + srp_acceleration;

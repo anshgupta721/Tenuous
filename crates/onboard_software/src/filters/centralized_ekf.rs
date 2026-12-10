@@ -163,7 +163,7 @@ impl CentralizedEKF {
         // Factorize innovation covariance
         let innov_cholesky = pzz.cholesky().expect("P_zz is not positive definite");
         let solved_innov = innov_cholesky.solve(innov);
-        
+
         let mahalanobis_distance = innov.dot(&solved_innov);
         let solved_pxz = innov_cholesky.solve(&pxz.transpose());
         let kalman_gain = solved_pxz.transpose();
@@ -178,5 +178,4 @@ impl CentralizedEKF {
         self.px = &ikh * &self.px * &ikh.transpose() + &kalman_gain * r * &kalman_gain.transpose();
         mahalanobis_distance
     }
-
 }

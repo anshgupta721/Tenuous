@@ -77,8 +77,9 @@ impl Plant {
             SC_CS_AREA / SC_MASS,
             SC_REFLECTIVITY,
         );
-        let sun_grav_accel_inertial = point_mass_acceleration(SUN_MU, pos_inertial - sun_pos_wrt_bennu)
-        - point_mass_acceleration(SUN_MU, -sun_pos_wrt_bennu);
+        let sun_grav_accel_inertial =
+            point_mass_acceleration(SUN_MU, pos_inertial - sun_pos_wrt_bennu)
+                - point_mass_acceleration(SUN_MU, -sun_pos_wrt_bennu);
         // Acceleration in the Bennu J2000 frame,
         let accel_inertial = bennu_grav_accel_inertial + srp_acceleration + sun_grav_accel_inertial;
         StateVector::from_row_slice(&[
