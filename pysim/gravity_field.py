@@ -43,6 +43,7 @@ def coef_table(est_degree, n_min=2):
     assert len(tab) == length_from_degree(est_degree)
     return tab
 
+
 def gravity_state_names(n_states, max_degree):
     """Names for [mu, coefficients...], ordered C_n0, C_n1, S_n1, ..., S_nn."""
     n_coef = n_states - 1

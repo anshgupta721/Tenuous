@@ -13,6 +13,7 @@ Theory: Scheeres, Sutter & Rosengren, AAS 13-411 (equation numbers "AAS");
 Sun-orbit frame used for the design:
     d = unit vector Sun -> Bennu,  z = Bennu heliocentric orbit normal,  y = z x d
 """
+
 import argparse
 import csv
 import itertools
@@ -22,40 +23,44 @@ from datetime import datetime
 
 import numpy as np
 
-AU = 1.495978707e8            # km
-MU_SUN = 1.32712440018e11     # km^3/s^2
-P0 = 1.0e8                    # kg km^3 / s^2 / m^2, solar flux constant (AAS Eq. 5)
-OBLIQUITY = np.radians(23.4392911)   # ecliptic J2000 -> equatorial J2000
+AU = 1.495978707e8  # km
+MU_SUN = 1.32712440018e11  # km^3/s^2
+P0 = 1.0e8  # kg km^3 / s^2 / m^2, solar flux constant (AAS Eq. 5)
+OBLIQUITY = np.radians(23.4392911)  # ecliptic J2000 -> equatorial J2000
 
 DEFAULTS = {
     "mission": {
-        "epoch": "2019-06-12T00:00:00",     # Orbital B insertion
-        "duration_days": 55.0,              # to 2019-08-06
+        "epoch": "2019-06-12T00:00:00",  # Orbital B insertion
+        "duration_days": 55.0,  # to 2019-08-06
     },
     "bennu": {
-        "mu_m3_s2": 4.892,                  # measured by OSIRIS-REx
+        "mu_m3_s2": 4.892,  # measured by OSIRIS-REx
         # heliocentric elements, ecliptic J2000, epoch JD 2455562.5
-        "a_au": 1.12639103, "e": 0.20374508, "i_deg": 6.03494377,
-        "node_deg": 2.06086620, "argp_deg": 66.22306084,
-        "M_deg": 101.703952, "epoch_jd": 2455562.5,
+        "a_au": 1.12639103,
+        "e": 0.20374508,
+        "i_deg": 6.03494377,
+        "node_deg": 2.06086620,
+        "argp_deg": 66.22306084,
+        "M_deg": 101.703952,
+        "epoch_jd": 2455562.5,
         # optional: [x,y,z,vx,vy,vz] of Bennu w.r.t. Sun at mission epoch,
         # J2000 equatorial, km and km/s (e.g. from SPICE). Overrides the elements.
         "helio_state_j2000": None,
     },
     "limits": {
-        "min_a_km": 0.7,                    # AAS: lower orbits not long-term stable
-        "min_periapsis_km": 0.6,            # design margin (my choice)
-        "max_terminator_angle_deg": 15.0,   # Orbital B plane constraint
+        "min_a_km": 0.7,  # AAS: lower orbits not long-term stable
+        "min_periapsis_km": 0.6,  # design margin (my choice)
+        "max_terminator_angle_deg": 15.0,  # Orbital B plane constraint
     },
     # per-orbit defaults; any of these can be overridden or swept
     "orbit": {
         "a_km": 1.0,
-        "direction": "antisun",   # h away from Sun ("antisun") or toward it ("sun")
-        "phase_deg": 0.0,         # mean anomaly from the frozen-orbit periapsis direction
-        "e": "frozen",            # "frozen" (e = cos Lambda) or a number, 0 = circular
-        "node_offset_deg": 0.0,   # rotation of the orbit plane out of the terminator
-        "B_kg_m2": 62.0,          # spacecraft mass-to-area ratio
-        "rho": 0.4,               # reflectance
+        "direction": "antisun",  # h away from Sun ("antisun") or toward it ("sun")
+        "phase_deg": 0.0,  # mean anomaly from the frozen-orbit periapsis direction
+        "e": "frozen",  # "frozen" (e = cos Lambda) or a number, 0 = circular
+        "node_offset_deg": 0.0,  # rotation of the orbit plane out of the terminator
+        "B_kg_m2": 62.0,  # spacecraft mass-to-area ratio
+        "rho": 0.4,  # reflectance
     },
 }
 
@@ -105,8 +110,14 @@ class Heliocentric:
             n = np.sqrt(MU_SUN / (bennu["a_au"] * AU) ** 3)
             M = np.radians(bennu["M_deg"]) + n * (epoch_jd - bennu["epoch_jd"]) * 86400
             r, v = elements_to_state(
-                bennu["a_au"] * AU, bennu["e"], np.radians(bennu["i_deg"]),
-                np.radians(bennu["node_deg"]), np.radians(bennu["argp_deg"]), M, MU_SUN)
+                bennu["a_au"] * AU,
+                bennu["e"],
+                np.radians(bennu["i_deg"]),
+                np.radians(bennu["node_deg"]),
+                np.radians(bennu["argp_deg"]),
+                M,
+                MU_SUN,
+            )
             r, v = rot_x(OBLIQUITY) @ r, rot_x(OBLIQUITY) @ v
         self.r0, self.v0 = r, v
         h = np.cross(r, v)
@@ -119,14 +130,15 @@ class Heliocentric:
         self.nu0 = np.arctan2(r @ self.Q, r @ self.P)
         E0 = 2 * np.arctan(np.sqrt((1 - self.e) / (1 + self.e)) * np.tan(self.nu0 / 2))
         self.M0 = E0 - self.e * np.sin(E0)
-        self.n = np.sqrt(MU_SUN / self.a ** 3)
+        self.n = np.sqrt(MU_SUN / self.a**3)
 
     def at(self, days):
         """(true anomaly unwrapped from epoch, Sun distance km) after `days`."""
         M = self.M0 + self.n * days * 86400
         E = solve_kepler(M, self.e)
-        nu = 2 * np.arctan2(np.sqrt(1 + self.e) * np.sin(E / 2),
-                            np.sqrt(1 - self.e) * np.cos(E / 2))
+        nu = 2 * np.arctan2(
+            np.sqrt(1 + self.e) * np.sin(E / 2), np.sqrt(1 - self.e) * np.cos(E / 2)
+        )
         dnu = np.mod(nu - self.nu0, 2 * np.pi)
         if days < 1e-9:
             dnu = 0.0
@@ -142,9 +154,14 @@ def design_orbit(spec, bennu, limits, helio, days):
     s = 1.0 if spec["direction"] == "antisun" else -1.0
 
     # Step 4: perturbation angle (AAS Eq. 16)
-    tanL = (3 * (1 + rho) * P0 / (2 * B)
-            * np.sqrt(a / (mu * MU_SUN * helio.a * (1 - helio.e ** 2))))
-    cosL = 1 / np.sqrt(1 + tanL ** 2)
+    tanL = (
+        3
+        * (1 + rho)
+        * P0
+        / (2 * B)
+        * np.sqrt(a / (mu * MU_SUN * helio.a * (1 - helio.e**2)))
+    )
+    cosL = 1 / np.sqrt(1 + tanL**2)
 
     # Step 5: elements in the Sun-orbit frame
     e = cosL if spec["e"] == "frozen" else float(spec["e"])
@@ -155,14 +172,18 @@ def design_orbit(spec, bennu, limits, helio, days):
     y = np.cross(z, d)
     off = np.radians(float(spec["node_offset_deg"]))
     h_hat = s * (np.cos(off) * d + np.sin(off) * y)
-    p_hat = -s * z                      # periapsis direction
+    p_hat = -s * z  # periapsis direction
     q_hat = np.cross(h_hat, p_hat)
 
     # state in Bennu-centred J2000
     E = solve_kepler(np.radians(float(spec["phase_deg"])), e)
     b = np.sqrt(1 - e * e)
     r = a * ((np.cos(E) - e) * p_hat + b * np.sin(E) * q_hat)
-    v = np.sqrt(mu * a) / np.linalg.norm(r) * (-np.sin(E) * p_hat + b * np.cos(E) * q_hat)
+    v = (
+        np.sqrt(mu * a)
+        / np.linalg.norm(r)
+        * (-np.sin(E) * p_hat + b * np.cos(E) * q_hat)
+    )
 
     # Secular evolution over the phase (AAS Eq. 15).
     # In (d, y, z) components, u = e+h and w = e-h each rotate rigidly.
@@ -174,8 +195,11 @@ def design_orbit(spec, bennu, limits, helio, days):
     def rotate(vec, axis):
         k = axis / np.linalg.norm(axis)
         th = nus * np.linalg.norm(axis)
-        return (np.outer(np.cos(th), vec) + np.outer(np.sin(th), np.cross(k, vec))
-                + np.outer(1 - np.cos(th), k * (k @ vec)))
+        return (
+            np.outer(np.cos(th), vec)
+            + np.outer(np.sin(th), np.cross(k, vec))
+            + np.outer(1 - np.cos(th), k * (k @ vec))
+        )
 
     u = rotate(e0 + h0, np.array([tanL, 0, -1.0]))
     w = rotate(e0 - h0, np.array([-tanL, 0, -1.0]))
@@ -186,8 +210,8 @@ def design_orbit(spec, bennu, limits, helio, days):
 
     # Steps 1-3: SRP strength and size limits, at closest Sun distance in the window
     d_min = dist.min()
-    alpha = (1 + rho) * P0 / (B * d_min ** 2)        # km/s^2 (AAS Eq. 5)
-    a_max = 0.25 * np.sqrt(mu / alpha)               # AA Eq. 15
+    alpha = (1 + rho) * P0 / (B * d_min**2)  # km/s^2 (AAS Eq. 5)
+    a_max = 0.25 * np.sqrt(mu / alpha)  # AA Eq. 15
     rp_min = (a * (1 - e_t)).min()
 
     fails = []
@@ -201,15 +225,22 @@ def design_orbit(spec, bennu, limits, helio, days):
         fails.append("plane leaves terminator limit")
 
     return {
-        "x_km": r[0]*1000.0, "y_km": r[1]*1000.0, "z_km": r[2]*1000.0,
-        "vx_km_s": v[0]*1000.0, "vy_km_s": v[1]*1000.0, "vz_km_s": v[2]*1000.0,
-        "a_km": a, "e": e, "direction": spec["direction"],
+        "x_km": r[0] * 1000.0,
+        "y_km": r[1] * 1000.0,
+        "z_km": r[2] * 1000.0,
+        "vx_km_s": v[0] * 1000.0,
+        "vy_km_s": v[1] * 1000.0,
+        "vz_km_s": v[2] * 1000.0,
+        "a_km": a,
+        "e": e,
+        "direction": spec["direction"],
         "phase_deg": float(spec["phase_deg"]),
         "node_offset_deg": float(spec["node_offset_deg"]),
-        "B_kg_m2": B, "rho": rho,
+        "B_kg_m2": B,
+        "rho": rho,
         "Lambda_deg": np.degrees(np.arctan(tanL)),
         "e_frozen": cosL,
-        "period_h": 2 * np.pi * np.sqrt(a ** 3 / mu) / 3600,
+        "period_h": 2 * np.pi * np.sqrt(a**3 / mu) / 3600,
         "a_max_km": a_max,
         "e_max_phase": e_t.max(),
         "periapsis_min_km": rp_min,
@@ -239,17 +270,35 @@ def expand(config):
 
 def run(config):
     for section in config:
-        if section not in ("mission", "bennu", "limits", "orbit_defaults", "orbits", "sweep"):
+        if section not in (
+            "mission",
+            "bennu",
+            "limits",
+            "orbit_defaults",
+            "orbits",
+            "sweep",
+        ):
             raise ValueError(f"unknown config section: {section}")
     mission, bennu, limits = (
-        {**DEFAULTS[k], **config.get(k, {})} for k in ("mission", "bennu", "limits"))
+        {**DEFAULTS[k], **config.get(k, {})} for k in ("mission", "bennu", "limits")
+    )
     helio = Heliocentric(bennu, julian_date(mission["epoch"]))
-    results = [{"name": name, "epoch_tdb": mission["epoch"],
-                **design_orbit(spec, bennu, limits, helio, float(mission["duration_days"]))}
-               for name, spec in expand(config)]
-    return {"frame": "Bennu-centred inertial, J2000 equatorial (ICRF) axes",
-            "units": "km, km/s", "mission": mission, "bennu": bennu,
-            "limits": limits, "orbits": results}
+    results = [
+        {
+            "name": name,
+            "epoch_tdb": mission["epoch"],
+            **design_orbit(spec, bennu, limits, helio, float(mission["duration_days"])),
+        }
+        for name, spec in expand(config)
+    ]
+    return {
+        "frame": "Bennu-centred inertial, J2000 equatorial (ICRF) axes",
+        "units": "km, km/s",
+        "mission": mission,
+        "bennu": bennu,
+        "limits": limits,
+        "orbits": results,
+    }
 
 
 def main():
@@ -267,14 +316,20 @@ def main():
     with open(args.out + ".json", "w") as f:
         json.dump(out, f, indent=2, default=lambda o: o.item())
 
-    print(f"{'name':<10}{'a km':>6}{'e':>7}{'T h':>6}{'e max':>7}{'rp min':>8}{'angle':>7}  result")
+    print(
+        f"{'name':<10}{'a km':>6}{'e':>7}{'T h':>6}{'e max':>7}{'rp min':>8}{'angle':>7}  result"
+    )
     for o in rows:
-        print(f"{o['name']:<10}{o['a_km']:>6.3f}{o['e']:>7.3f}{o['period_h']:>6.1f}"
-              f"{o['e_max_phase']:>7.3f}{o['periapsis_min_km']:>8.3f}"
-              f"{o['terminator_angle_max_deg']:>7.1f}  "
-              f"{'OK' if o['survives'] else 'FAIL: ' + o['reasons']}")
-    print(f"\n{sum(o['survives'] for o in rows)}/{len(rows)} pass. "
-          f"Wrote {args.out}.csv and {args.out}.json")
+        print(
+            f"{o['name']:<10}{o['a_km']:>6.3f}{o['e']:>7.3f}{o['period_h']:>6.1f}"
+            f"{o['e_max_phase']:>7.3f}{o['periapsis_min_km']:>8.3f}"
+            f"{o['terminator_angle_max_deg']:>7.1f}  "
+            f"{'OK' if o['survives'] else 'FAIL: ' + o['reasons']}"
+        )
+    print(
+        f"\n{sum(o['survives'] for o in rows)}/{len(rows)} pass. "
+        f"Wrote {args.out}.csv and {args.out}.json"
+    )
 
 
 if __name__ == "__main__":

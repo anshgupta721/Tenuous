@@ -79,8 +79,16 @@ def plot_param_sigma(
 
 
 def plot_run_overlay(
-    t, errors, sigma, labels, units, title, fig_size,
-    n_sigma=3.0, ncols=2, max_per_fig=6,
+    t,
+    errors,
+    sigma,
+    labels,
+    units,
+    title,
+    fig_size,
+    n_sigma=3.0,
+    ncols=2,
+    max_per_fig=6,
 ):
     """Like before, but splits into several figures of at most max_per_fig panels.
 
@@ -95,21 +103,25 @@ def plot_run_overlay(
     for f in range(n_figs):
         idx = range(f * max_per_fig, min((f + 1) * max_per_fig, k))
         nrows = int(np.ceil(len(idx) / ncols))
-        fig, axes = plt.subplots(nrows, ncols, figsize=fig_size, sharex=True, squeeze=False)
+        fig, axes = plt.subplots(
+            nrows, ncols, figsize=fig_size, sharex=True, squeeze=False
+        )
 
         for ax, i in zip(axes.flat, idx):
             band = n_sigma * sigma[:, i]
             inside = np.mean(np.abs(errors[:, :, i]) <= band) * 100.0
             for r in range(n_runs):
                 ax.plot(t, errors[r, :, i], lw=0.8, alpha=0.7)
-            ax.plot(t, band, "C3--", lw=0.9, label=f"±{n_sigma:g}σ (mean of shown runs)")
+            ax.plot(
+                t, band, "C3--", lw=0.9, label=f"±{n_sigma:g}σ (mean of shown runs)"
+            )
             ax.plot(t, -band, "C3--", lw=0.9)
             ax.fill_between(t, -band, band, color="C3", alpha=0.10)
             ax.set_title(f"{labels[i]} ({inside:.1f}% of points within bounds)")
             ax.set_ylabel(f"Error ({units[i]})")
             ax.grid(True, alpha=0.3)
 
-        for ax in axes.flat[len(idx):]:
+        for ax in axes.flat[len(idx) :]:
             ax.set_visible(False)
         for ax in axes[-1]:
             ax.set_xlabel("Time (s)")
