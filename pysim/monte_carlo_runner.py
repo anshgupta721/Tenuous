@@ -267,7 +267,7 @@ if __name__ == "__main__":
 
     dt = 360
     save_every = 360
-    t_span = (0.0, 5000000)
+    t_span = (0.0, 100000)
     seed = 42
 
     n_runs = 1
@@ -295,6 +295,8 @@ if __name__ == "__main__":
         full_cov=True,
         workers=workers,
     )
+
+    print("finished simulation")
 
     def stack(nav, key):
         return np.asarray([d[nav][key] for d in dicts])
