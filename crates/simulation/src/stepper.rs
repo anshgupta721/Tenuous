@@ -4,7 +4,6 @@ use dynamics::gravity::spherical_harmonics::HarmonicCoeffs;
 
 use onboard_software::config::{EstimatorMatrix, EstimatorVector};
 use onboard_software::filters::ci_filter::CIFilter;
-use onboard_software::filters::consider_ekf::ConsiderEKF;
 use onboard_software::filters::ekf::BaseEKF;
 use onboard_software::measurements::{LinearMeasurement, Models};
 use onboard_software::swarms::centralized_swarm::CentralizedSwarm;

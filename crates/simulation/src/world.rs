@@ -49,6 +49,8 @@ pub struct World {
     pub crafts: Vec<Spacecraft>,
     shape: TriMesh,
     pub shape_pose: Isometry3<f64>, // Pose in body frame
+    pub inertial_frame: Frame,
+    pub body_fixed_frame: Frame,
 }
 
 impl World {
@@ -74,8 +76,6 @@ impl World {
         // Instantiate the plant with spherical harmonics gravity and coordinate frames
         let plant = Plant::new(
             SphericalHarmonics::new(REF_RADIUS_SHM, SHM_DEGREE),
-            INER_FRAME,
-            FIXED_FRAME,
             mu,
             harmonics.clone(),
         );
@@ -139,16 +139,24 @@ impl World {
             crafts,
             shape: trimesh,
             shape_pose: Isometry3::identity(),
+            body_fixed_frame: FIXED_FRAME,
+            inertial_frame: INER_FRAME
         }
     }
 
     pub fn step(&mut self, dt: f64) -> Epoch {
         let epoch = self.epoch();
+        let dcm_i2b = self.almanac
+            .rotate(self.inertial_frame, self.body_fixed_frame, epoch)
+            .unwrap();
+        let dcm_b2i = self.almanac
+            .rotate(self.body_fixed_frame, self.inertial_frame, epoch)
+            .unwrap();
         for i in &mut self.crafts {
             i.x = rk4(
                 &(|t_local: f64, x: StateVector| {
                     let e = self.epoch_0 + Unit::Second * t_local;
-                    self.plant.derivative(x, &self.almanac, e)
+                    self.plant.derivative(x, &self.almanac, e, dcm_i2b, dcm_b2i)
                 }),
                 self.t,
                 dt,
@@ -168,8 +176,8 @@ impl World {
         let pose = self
             .almanac
             .rotate(
-                self.plant.inertial_frame,
-                self.plant.body_fixed_frame,
+                self.inertial_frame,
+                self.body_fixed_frame,
                 self.epoch(),
             )
             .unwrap();

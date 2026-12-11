@@ -188,7 +188,7 @@ def plot_nav(
 
 
 if __name__ == "__main__":
-    epoch_0 = "2019-07-13T11:23:27.30 UTC"
+    epoch_0 = "2019-06-13T11:23:27.30 UTC"
     MEAN_COEFFS_STR = "pysim/data/chesley_coeffs.csv"
     COVAR_COEFFS_STR = "pysim/data/chesley_coeffs_covariance.csv"
     truth_degree = 10

@@ -1,6 +1,7 @@
 use anise::constants::{frames::SUN_J2000, orientations};
 use anise::frames::Frame;
 use anise::prelude::*;
+use anise::math::rotation::DCM;
 // use rand::SeedableRng;
 // use rand_chacha::ChaCha12Rng;
 
@@ -27,8 +28,6 @@ fn point_mass_acceleration(mu: f64, pos_body_fixed: SVector<f64, 3>) -> SVector<
 
 pub struct Plant {
     gravity: SphericalHarmonics,
-    pub inertial_frame: Frame,
-    pub body_fixed_frame: Frame,
     mu: f64,
     coeffs: HarmonicCoeffs,
 }
@@ -36,28 +35,18 @@ pub struct Plant {
 impl Plant {
     pub fn new(
         gravity: SphericalHarmonics,
-        inertial_frame: Frame,
-        body_fixed_frame: Frame,
         mu: f64,
         coeffs: HarmonicCoeffs,
     ) -> Plant {
         Plant {
             gravity,
-            inertial_frame,
-            body_fixed_frame,
             mu,
             coeffs,
         }
     }
-    pub fn derivative(&self, x: StateVector, almanac: &Almanac, epoch: Epoch) -> StateVector {
+    pub fn derivative(&self, x: StateVector, almanac: &Almanac, epoch: Epoch, dcm_i2b: DCM, dcm_b2i: DCM) -> StateVector {
         let pos_inertial = SVector::<f64, 3>::from_row_slice(&[x[0], x[1], x[2]]);
 
-        let dcm_i2b = almanac
-            .rotate(self.inertial_frame, self.body_fixed_frame, epoch)
-            .unwrap();
-        let dcm_b2i = almanac
-            .rotate(self.body_fixed_frame, self.inertial_frame, epoch)
-            .unwrap();
         let pos_body_fixed = dcm_i2b.rot_mat * pos_inertial;
         // For SRP, need to pass in sun's position wrt to Bennu
         let sun_pos_wrt_bennu = almanac
@@ -92,14 +81,10 @@ impl Plant {
     pub fn gravity_gradients(
         &self,
         x: &StateVector,
-        almanac: &Almanac,
-        epoch: Epoch,
         h: f64,
+        dcm_i2b: DCM
     ) -> (SMatrix<f64, 3, 3>, SMatrix<f64, 3, 3>) {
         let pos_inertial = SVector::<f64, 3>::new(x[0], x[1], x[2]);
-        let dcm_i2b = almanac
-            .rotate(self.inertial_frame, self.body_fixed_frame, epoch)
-            .unwrap();
         let pos_body_fixed = dcm_i2b * pos_inertial;
 
         let (_, analytic_grad) =
