@@ -70,7 +70,8 @@ impl GravityFusion for SplitCIFilter {
         if gravity_msg.is_empty() {
             return;
         }
-        let own = self.gravity_packet();
+        
+        let own: (_, _, _) = self.gravity_packet();
         let own_pi = own.1;
         let own_pc = own.2;
         let own_info = (own_pi + own_pc).try_inverse().unwrap();

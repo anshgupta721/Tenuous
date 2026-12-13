@@ -160,7 +160,7 @@ impl CentralizedEKF {
         let pxz = &self.px * h.transpose();
         let pzz = h * &self.px * h.transpose() + r;
         let mahalanobis_distance = (innov.transpose()
-            * pzz.clone().try_inverse().expect("P_zz is singular")
+            * pzz.clone().cholesky().expect("P_zz is singular or not positive definite").inverse()
             * innov)[(0, 0)];
         let kalman_gain = &pxz * pzz.clone().try_inverse().expect("P_zz is singular");
         self.mx = &self.mx + &kalman_gain * innov;

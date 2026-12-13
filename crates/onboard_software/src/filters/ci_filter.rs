@@ -53,7 +53,7 @@ impl<F: Filter> GravityFusion for CIFilter<F> {
     fn gravity_packet(&self) -> Self::Packet {
         (
             self.gravity_estimate(),
-            self.gravity_covariance().try_inverse().unwrap(),
+            self.gravity_covariance().cholesky().expect("covariance is not positive definite").inverse(),
         )
     }
 
@@ -72,25 +72,37 @@ impl<F: Filter> GravityFusion for CIFilter<F> {
         let own_w_info = weights[0] * own_info;
 
         let mut info_sum = own_w_info;
-        let mut info_mean_sum = own_w_info * self.gravity_estimate();
-
+        let mut info_mean_sum = GravityVector::zeros();
+        
         for ((mean, info), w) in gravity_msg.iter().zip(&weights[1..]) {
             let w_info = *w * info;
             info_sum += w_info;
             info_mean_sum += w_info * mean;
         }
-        let final_covariance = info_sum.try_inverse().unwrap();
-        let final_mean = final_covariance * info_mean_sum;
+        let fused_p_gravity = info_sum.try_inverse().unwrap();
+        let a = fused_p_gravity * weights[0] * own_info;
+        let b = fused_p_gravity * info_mean_sum;
+
+        let m_fused = a * self.gravity_estimate() + b;
 
         let mut x_final = self.filter.estimate();
         x_final
             .fixed_rows_mut::<GRAV_STATES>(SC_STATES)
-            .copy_from(&final_mean);
+            .copy_from(&m_fused);
 
-        let mut p_final = self.filter.covariance();
+
+        let covariance = self.filter.covariance();
+        let p_sg_star = covariance.fixed_view::<SC_STATES, GRAV_STATES>(0, SC_STATES);
+        let p_sg_dagger_upper = p_sg_star * a.transpose();
+        let p_sg_dagger_lower = a * p_sg_star; // not sure if this needs to be transpose or not
+
+
+        let mut p_final = covariance;
         p_final
             .fixed_view_mut::<GRAV_STATES, GRAV_STATES>(SC_STATES, SC_STATES)
-            .copy_from(&final_covariance);
+            .copy_from(&fused_p_gravity);
+        p_final.fixed_view_mut::<SC_STATES, GRAV_STATES>(0, SC_STATES).copy_from(&p_sg_dagger_upper);
+        p_final.fixed_view_mut::<GRAV_STATES, SC_STATES>(SC_STATES, 0).copy_from(&p_sg_dagger_lower);
 
         self.filter.set_estimate(x_final);
         self.filter.set_covariance(p_final);
