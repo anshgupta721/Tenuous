@@ -1,14 +1,22 @@
 use anise::prelude::*;
 use nalgebra::{Vector3, Matrix3, SMatrix, SVector};
 
+use dynamics::forces::srp::srp_acceleration;
 use dynamics::gravity::gravity::SphericalHarmonics;
 use dynamics::gravity::spherical_harmonics::HarmonicCoeffs;
 use dynamics::integrators::rk4::rk4;
 
 use crate::config::{
     AugmentedVector, EST_MAT_LENGTH, EST_STATES, EstimatorMatrix, EstimatorVector, FIXED_FRAME,
-    INER_FRAME, REF_RADIUS_SHM, SC_STATES, SHM_DEGREE, SHM_PARAMS,
+    INER_FRAME, REF_RADIUS_SHM, SC_CS_AREA, SC_MASS, SC_REFLECTIVITY, SC_STATES, SHM_DEGREE,
+    SHM_PARAMS, SUN_FRAME, SUN_MU,
 };
+
+fn point_mass_acceleration(mu: f64, pos_body_fixed: SVector<f64, 3>) -> SVector<f64, 3> {
+    let r = pos_body_fixed.norm();
+    let common = -mu / r.powf(3.0);
+    pos_body_fixed * common
+}
 
 fn stack_state_and_stm(
     x: &EstimatorVector,
@@ -48,6 +56,7 @@ impl GravityDynamics {
         &self,
         x: &EstimatorVector,
         dcm_i2b: &Matrix3<f64>,
+        sun_pos_wrt_bennu: &Vector3<f64>,
         coeffs: &HarmonicCoeffs,
     ) -> (EstimatorVector, EstimatorMatrix) {
         let r = SVector::<f64, 3>::new(x[0], x[1], x[2]);
@@ -56,12 +65,21 @@ impl GravityDynamics {
 
         let r_bf = dcm_i2b * r;
 
+        let srp_acceleration =
+            srp_acceleration(*sun_pos_wrt_bennu, r, SC_CS_AREA / SC_MASS, SC_REFLECTIVITY);
+
         let (accel, gradient) = self.gravity.acceleration_and_gradient(r_bf, mu, &coeffs);
-        let accel_inertial = dcm_i2b.transpose() * accel;
+
+        let sun_grav_accel_inertial = point_mass_acceleration(SUN_MU, r - sun_pos_wrt_bennu)
+            - point_mass_acceleration(SUN_MU, -sun_pos_wrt_bennu);
+
+        let grav_inertial = dcm_i2b.transpose() * accel;
+        let accel_inertial = grav_inertial + sun_grav_accel_inertial + srp_acceleration;
+        let da_dmu = grav_inertial / mu;
+
         let gradient_inertial: SMatrix<f64, 3, 3> = dcm_i2b.transpose() * gradient * dcm_i2b;
         let accel_partials = self.gravity.acceleration_partials::<SHM_PARAMS>(r_bf, mu);
 
-        let da_dmu = accel_inertial / mu;
         // Build vector of r_dot, v_dot, mu_dot, coeffs_dot
         let mut derivative = EstimatorVector::zeros();
         derivative.fixed_rows_mut::<3>(0).copy_from(&v);
@@ -70,10 +88,11 @@ impl GravityDynamics {
         //  [dv/dr, dv/dv, dv/dmu, dv/d(Cnm, Snm)]
 
         let mut jacobian = SMatrix::<f64, EST_STATES, EST_STATES>::zeros();
-
+        // identity matrix for mapping position_dot to velocity
         jacobian
             .fixed_view_mut::<3, 3>(0, 3)
             .copy_from(&SMatrix::<f64, 3, 3>::identity());
+        // Mapping accelerations onto position
         jacobian
             .fixed_view_mut::<3, 3>(3, 0)
             .copy_from(&gradient_inertial);
@@ -92,10 +111,11 @@ impl GravityDynamics {
         &self,
         vec: AugmentedVector,
         dcm_i2b: &Matrix3<f64>,
+        sun_pos: &Vector3<f64>,
         coeffs: &HarmonicCoeffs,
     ) -> AugmentedVector {
         let (x, phi) = split_state_and_stm(vec);
-        let (x_dot, jac) = self.dynamics_and_jacobian(&x, dcm_i2b, coeffs);
+        let (x_dot, jac) = self.dynamics_and_jacobian(&x, dcm_i2b, sun_pos, coeffs);
         stack_state_and_stm(&x_dot, &(jac * phi))
     }
 
@@ -109,7 +129,7 @@ impl GravityDynamics {
         let vec0 = stack_state_and_stm(x0, &EstimatorMatrix::identity());
         let f = |t: f64, vec: AugmentedVector| {
             let k = ephemeris.stage(t);
-            self.augmented_dynamics(vec, &ephemeris.r_i2b[k], &coeffs)
+            self.augmented_dynamics(vec, &ephemeris.r_i2b[k], &ephemeris.sun_pos[k], &coeffs)
         };
         split_state_and_stm(rk4(&f, 0.0, ephemeris.dt, vec0))
     }

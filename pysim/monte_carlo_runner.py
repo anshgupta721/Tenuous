@@ -13,6 +13,7 @@ from gravity_field import (
     load_gravity_field_covariance,
     length_from_degree,
     degree_from_length,
+    gravity_state_names,
 )
 from plots.rms_per_degree import plot_grav_error_vs_degree
 from plots.rms_per_time import plot_grav_error_vs_time
@@ -135,6 +136,7 @@ def plot_nav(
     crafts,
     craft_states,
     est_grav_states,
+    grav_names,
     save_dir=None,
 ):
     """All plots for one swarm navigator."""
@@ -161,7 +163,7 @@ def plot_nav(
             t,
             err_g_all[picks, :, craft],
             sig_g_all[picks, :, craft].mean(axis=0),
-            plots.grav_state_names,
+            grav_names,
             grav_units,
             f"[{nav}] Gravity error, craft {craft}",
             (12, 8),
@@ -192,12 +194,43 @@ if __name__ == "__main__":
     MEAN_COEFFS_STR = "pysim/data/chesley_coeffs.csv"
     COVAR_COEFFS_STR = "pysim/data/chesley_coeffs_covariance.csv"
     truth_degree = 10
-    estimated_degree = 2
+    estimated_degree = 5
     sc_states = 6
     truth_x_0 = np.array(
         [
-            [1282.37, 0.0, 0.0, 0.0, 0.0617543738092, 0.0],
-            [-1282.37, 0.0, 0.0, 0.0, 0.0617543738092, 0.0],
+            [
+                -3.1692472046834945,
+                412.3953141001931,
+                -729.7868654819404,
+                0.03910188314933706,
+                -0.060762273523674026,
+                -0.034505965508815344,
+            ],
+            [
+                444.65341544090427,
+                -1040.802573232927,
+                236.57079297436422,
+                -0.01718688207090233,
+                0.0012303859951472453,
+                0.060971641221451656,
+            ],
+            [
+                -521.4810255319568,
+                404.45742665375127,
+                1189.9418876146608,
+                -0.016119531620416738,
+                0.04867548280510919,
+                -0.028252894560242926,
+            ],
+            [
+                -5.229815643764868,
+                680.5248457454761,
+                -1204.2767632866742,
+                0.03014922274921362,
+                -0.0468503092860619,
+                -0.026605573862741035,
+            ],
+            # [-1282.37, 0.0, 0.0, 0.0, 0.0617543738092, 0.0],
         ]
     )
     truth_x_0 = np.atleast_2d(np.asarray(truth_x_0, dtype=np.float64))
@@ -228,13 +261,13 @@ if __name__ == "__main__":
     # print(p_single)
 
     p_0 = np.repeat(p_single[None], CRAFTS, axis=0)
-    Q0 = np.zeros((12, 12))
+    Q0 = np.zeros((N_STATES, N_STATES))
     Q0[:3, :3] = 1e-7**2 * np.eye(3)
     q = np.repeat(Q0[None], CRAFTS, axis=0)
 
     dt = 360
     save_every = 360
-    t_span = (0.0, 1000000)
+    t_span = (0.0, 100000)
     seed = 42
 
     n_runs = 1
@@ -263,6 +296,8 @@ if __name__ == "__main__":
         workers=workers,
     )
 
+    print("finished simulation")
+
     def stack(nav, key):
         return np.asarray([d[nav][key] for d in dicts])
 
@@ -274,25 +309,43 @@ if __name__ == "__main__":
 
     # Communication graph check (graph is shared, so read it from the first navigator)
     g = np.asarray(dicts[0][NAVS[0]]["graph"]).astype(bool)  # (T-1, n_craft, n_craft)
-    link = g[:, 0, 1]
-    print(f"link 0-1 up: {link.mean():.1%} of steps")
+
+    rows, cols = np.triu_indices(CRAFTS, k=1)  # every unique pair i < j
+    links = g[:, rows, cols]  # (T-1, n_pairs)
+    labels = [f"{i}-{j}" for i, j in zip(rows, cols)]
+    n_pairs = len(labels)
+
     print("symmetric:", np.array_equal(g, g.transpose(0, 2, 1)))
-    print("link changes:", int(np.count_nonzero(np.diff(link.astype(int)))))
+    for label, link in zip(labels, links.T):
+        changes = np.count_nonzero(np.diff(link.astype(int)))
+        print(f"link {label}: up {link.mean():.1%} of steps, {changes} changes")
 
-    t_graph = dicts[0][NAVS[0]]["t"][1:]  # graph[k] lines up with t[k + 1]
-    fig_link, ax = plt.subplots(figsize=(8, 2.5))
-    ax.step(t_graph, link, where="post")
-    ax.set_xlabel("Time (s)")
-    ax.set_ylabel("Link 0-1 up")
-    ax.set_ylim(-0.1, 1.1)
-    fig_link.savefig("plots/comm_link.png", dpi=150)
-
+    if n_pairs:  # a single craft has no links to plot
+        t_edges = dicts[0][NAVS[0]]["t"]  # T edges; graph[k] fills t[k] to t[k + 1]
+        fig_link, ax = plt.subplots(
+            figsize=(8, 1.5 + 0.3 * n_pairs), layout="constrained"
+        )
+        ax.pcolormesh(
+            t_edges,
+            np.arange(n_pairs + 1),
+            links.T.astype(float),
+            cmap="Greys",
+            vmin=0,
+            vmax=1,
+        )
+        ax.set_yticks(np.arange(n_pairs) + 0.5, labels)
+        ax.invert_yaxis()  # first pair on top
+        ax.set_xlabel("Time (s)")
+        ax.set_ylabel("Link (dark = up)")
+        fig_link.savefig("plots/comm_link.png", dpi=150)
+        plt.close(fig_link)
     plots = PlotConfig(length_unit="m")
     t = dicts[0][NAVS[0]]["t"]
     truth_states = np.asarray([d[NAVS[0]]["truth"] for d in dicts])
     plot_orbit_3d(truth_states[0], (10, 8), plots)
+
     plt.show()
-    plt.close("all")  # truth is shared, plot once
+    # plt.close("all")  # truth is shared, plot once
 
     picks = np.sort(
         np.random.default_rng(0).choice(
@@ -315,6 +368,7 @@ if __name__ == "__main__":
             CRAFTS,
             CRAFT_STATES,
             EST_GRAV_STATES,
+            gravity_state_names(EST_GRAV_STATES, estimated_degree),
             save_dir="plots",
         )
 
