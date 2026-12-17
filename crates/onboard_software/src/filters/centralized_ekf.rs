@@ -124,9 +124,7 @@ impl CentralizedEKF {
         for i in 0..self.n_craft() {
             let sc_state_index = craft_index(i);
             // Propagate each spacecraft forward then set up new mx and px
-            let (next, local_phi) =
-                self.dynamics
-                    .propagate(&self.local_state(i), &ephemeris);
+            let (next, local_phi) = self.dynamics.propagate(&self.local_state(i), &ephemeris);
 
             self.mx
                 .rows_mut(sc_state_index, SC_STATES)

@@ -42,7 +42,6 @@ pub struct Spacecraft {
     pub y: Observables,
 }
 
-
 pub struct World {
     pub almanac: Almanac,
     pub harmonics: HarmonicCoeffs,
@@ -144,7 +143,7 @@ impl World {
             shape: trimesh,
             shape_pose: Isometry3::identity(),
             body_fixed_frame: FIXED_FRAME,
-            inertial_frame: INER_FRAME
+            inertial_frame: INER_FRAME,
         }
     }
 
@@ -173,11 +172,7 @@ impl World {
         // extract what the pose of the body is wrt inertial
         let pose = self
             .almanac
-            .rotate(
-                self.inertial_frame,
-                self.body_fixed_frame,
-                self.epoch(),
-            )
+            .rotate(self.inertial_frame, self.body_fixed_frame, self.epoch())
             .unwrap();
         // Set the pose of the shape model
         let quaternion =
@@ -188,15 +183,64 @@ impl World {
 
     pub fn update_ephemeris(&self, dt: f64) -> StepEphemeris {
         let epoch = self.epoch();
-        let step0_rot = self.almanac.rotate(self.inertial_frame, self.body_fixed_frame, epoch).unwrap().rot_mat;
-        let step1_rot = self.almanac.rotate(self.inertial_frame, self.body_fixed_frame, epoch + Unit::Second * (dt / 2.0)).unwrap().rot_mat;
-        let step2_rot = self.almanac.rotate(self.inertial_frame, self.body_fixed_frame, epoch + Unit::Second * (dt)).unwrap().rot_mat;
+        let step0_rot = self
+            .almanac
+            .rotate(self.inertial_frame, self.body_fixed_frame, epoch)
+            .unwrap()
+            .rot_mat;
+        let step1_rot = self
+            .almanac
+            .rotate(
+                self.inertial_frame,
+                self.body_fixed_frame,
+                epoch + Unit::Second * (dt / 2.0),
+            )
+            .unwrap()
+            .rot_mat;
+        let step2_rot = self
+            .almanac
+            .rotate(
+                self.inertial_frame,
+                self.body_fixed_frame,
+                epoch + Unit::Second * (dt),
+            )
+            .unwrap()
+            .rot_mat;
 
-        let step0_sun = self.almanac.translate(self.inertial_frame, SUN_FRAME, epoch, None).unwrap().radius_km * 1000.0;
-        let step1_sun = self.almanac.translate(self.inertial_frame, SUN_FRAME, epoch + Unit::Second * (dt / 2.0), None).unwrap().radius_km * 1000.0;
-        let step2_sun = self.almanac.translate(self.inertial_frame, SUN_FRAME, epoch + Unit::Second * dt, None).unwrap().radius_km * 1000.0;
+        let step0_sun = self
+            .almanac
+            .translate(self.inertial_frame, SUN_FRAME, epoch, None)
+            .unwrap()
+            .radius_km
+            * 1000.0;
+        let step1_sun = self
+            .almanac
+            .translate(
+                self.inertial_frame,
+                SUN_FRAME,
+                epoch + Unit::Second * (dt / 2.0),
+                None,
+            )
+            .unwrap()
+            .radius_km
+            * 1000.0;
+        let step2_sun = self
+            .almanac
+            .translate(
+                self.inertial_frame,
+                SUN_FRAME,
+                epoch + Unit::Second * dt,
+                None,
+            )
+            .unwrap()
+            .radius_km
+            * 1000.0;
 
-        StepEphemeris { dt, r_i2b: [step0_rot, step1_rot, step2_rot], sun_pos:  [step0_sun, step1_sun, step2_sun]}
+        StepEphemeris {
+            dt,
+            r_i2b: [step0_rot, step1_rot, step2_rot],
+            sun_pos: [step0_sun, step1_sun, step2_sun],
+        }
     }
 
     pub fn line_of_sight(&mut self, n_craft: usize, comm_graph: &mut Graph) {

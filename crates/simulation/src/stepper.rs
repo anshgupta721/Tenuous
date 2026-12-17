@@ -92,7 +92,7 @@ pub fn run(
     independent.record(world, vec![f64::NAN; n_craft], full_covariance_flag);
     centralized.record(world, vec![f64::NAN; n_craft], full_covariance_flag);
     covariance_intersection.record(world, vec![f64::NAN; n_craft], full_covariance_flag);
-    
+
     for _ in 0..n {
         // Update the ephemeris at each timestep
         let ephemeris = &world.update_ephemeris(dt);
@@ -118,9 +118,22 @@ pub fn run(
         centralized.nav.set_neighbors(&neighbors);
 
         // Step all navigation algorithms
-        let ind_nis = independent.step(world, &models, &meas, ephemeris, &neighbors, full_covariance_flag);
-        let cent_nis =
-            centralized.step(world, &models, &meas, ephemeris, &neighbors, full_covariance_flag);
+        let ind_nis = independent.step(
+            world,
+            &models,
+            &meas,
+            ephemeris,
+            &neighbors,
+            full_covariance_flag,
+        );
+        let cent_nis = centralized.step(
+            world,
+            &models,
+            &meas,
+            ephemeris,
+            &neighbors,
+            full_covariance_flag,
+        );
         let ci_nis = covariance_intersection.step(
             world,
             &models,

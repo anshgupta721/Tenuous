@@ -46,11 +46,7 @@ where
         covs
     }
 
-    fn predict(
-        &mut self,
-        dt: f64,
-        ephemeris: &StepEphemeris,
-    ) {
+    fn predict(&mut self, dt: f64, ephemeris: &StepEphemeris) {
         for filter in self.filters.iter_mut() {
             filter.predict(dt, ephemeris);
         }

@@ -1,5 +1,5 @@
 use anise::prelude::*;
-use nalgebra::{Vector3, Matrix3, SMatrix, SVector};
+use nalgebra::{Matrix3, SMatrix, SVector, Vector3};
 
 use dynamics::forces::srp::srp_acceleration;
 use dynamics::gravity::gravity::SphericalHarmonics;
@@ -138,12 +138,18 @@ impl GravityDynamics {
 #[derive(Clone)]
 pub struct StepEphemeris {
     pub dt: f64,
-    pub r_i2b: [Matrix3<f64>; 3],   // inertial -> body-fixed at t, t + dt/2, t + dt
+    pub r_i2b: [Matrix3<f64>; 3], // inertial -> body-fixed at t, t + dt/2, t + dt
     pub sun_pos: [Vector3<f64>; 3], // Bennu-centered, meters
 }
 
 impl StepEphemeris {
     pub fn stage(&self, t_local: f64) -> usize {
-        if t_local <= 1e-9 { 0 } else if t_local >= self.dt - 1e-9 { 2 } else { 1 }
+        if t_local <= 1e-9 {
+            0
+        } else if t_local >= self.dt - 1e-9 {
+            2
+        } else {
+            1
+        }
     }
 }

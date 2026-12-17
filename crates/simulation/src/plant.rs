@@ -31,11 +31,7 @@ pub struct Plant {
 }
 
 impl Plant {
-    pub fn new(
-        gravity: SphericalHarmonics,
-        mu: f64,
-        coeffs: HarmonicCoeffs,
-    ) -> Plant {
+    pub fn new(gravity: SphericalHarmonics, mu: f64, coeffs: HarmonicCoeffs) -> Plant {
         Plant {
             gravity,
             mu,
@@ -80,7 +76,7 @@ impl Plant {
         &self,
         x: &StateVector,
         h: f64,
-        dcm_i2b: DCM
+        dcm_i2b: DCM,
     ) -> (SMatrix<f64, 3, 3>, SMatrix<f64, 3, 3>) {
         let pos_inertial = SVector::<f64, 3>::new(x[0], x[1], x[2]);
         let pos_body_fixed = dcm_i2b * pos_inertial;

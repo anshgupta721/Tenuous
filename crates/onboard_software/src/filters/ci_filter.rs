@@ -125,11 +125,7 @@ impl<F: Filter> Filter for CIFilter<F> {
         self.filter.set_covariance(p);
     }
 
-    fn predict(
-        &mut self,
-        dt: f64,
-        ephemeris: &StepEphemeris,
-    ) {
+    fn predict(&mut self, dt: f64, ephemeris: &StepEphemeris) {
         self.filter.predict(dt, ephemeris);
     }
 
