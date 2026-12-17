@@ -1,4 +1,5 @@
 use nalgebra::{Isometry3, Rotation3, SVector, Translation, UnitQuaternion};
+use onboard_software::config::SUN_FRAME;
 use rand::SeedableRng;
 use rand_chacha::ChaCha12Rng;
 
@@ -13,6 +14,8 @@ use tobj;
 use dynamics::gravity::gravity::SphericalHarmonics;
 use dynamics::gravity::spherical_harmonics::HarmonicCoeffs;
 use dynamics::integrators::rk4::rk4;
+
+use onboard_software::propagator::StepEphemeris;
 
 use crate::graph::Graph;
 use crate::plant::{Plant, StateVector};
@@ -38,6 +41,7 @@ pub struct Spacecraft {
     pub x: StateVector,
     pub y: Observables,
 }
+
 
 pub struct World {
     pub almanac: Almanac,
@@ -144,26 +148,20 @@ impl World {
         }
     }
 
-    pub fn step(&mut self, dt: f64) -> Epoch {
+    pub fn step(&mut self, ephemeris: &StepEphemeris) -> Epoch {
         let epoch = self.epoch();
-        let dcm_i2b = self.almanac
-            .rotate(self.inertial_frame, self.body_fixed_frame, epoch)
-            .unwrap();
-        let dcm_b2i = self.almanac
-            .rotate(self.body_fixed_frame, self.inertial_frame, epoch)
-            .unwrap();
-        for i in &mut self.crafts {
-            i.x = rk4(
+        let plant = &self.plant;
+        for craft in &mut self.crafts {
+            craft.x = rk4(
                 &(|t_local: f64, x: StateVector| {
-                    let e = self.epoch_0 + Unit::Second * t_local;
-                    self.plant.derivative(x, &self.almanac, e, dcm_i2b, dcm_b2i)
+                    plant.derivative(x, ephemeris, ephemeris.stage(t_local))
                 }),
-                self.t,
-                dt,
-                i.x,
+                0.0,
+                ephemeris.dt,
+                craft.x,
             );
         }
-        self.t += dt;
+        self.t += ephemeris.dt;
         epoch
     }
 
@@ -186,6 +184,19 @@ impl World {
             UnitQuaternion::from_rotation_matrix(&Rotation3::from_matrix_unchecked(pose.rot_mat));
         // Translation is identity since we propagate all from a bennu centered coordinate frame
         self.shape_pose = Isometry3::from_parts(Translation::identity(), quaternion);
+    }
+
+    pub fn update_ephemeris(&self, dt: f64) -> StepEphemeris {
+        let epoch = self.epoch();
+        let step0_rot = self.almanac.rotate(self.inertial_frame, self.body_fixed_frame, epoch).unwrap().rot_mat;
+        let step1_rot = self.almanac.rotate(self.inertial_frame, self.body_fixed_frame, epoch + Unit::Second * (dt / 2.0)).unwrap().rot_mat;
+        let step2_rot = self.almanac.rotate(self.inertial_frame, self.body_fixed_frame, epoch + Unit::Second * (dt)).unwrap().rot_mat;
+
+        let step0_sun = self.almanac.translate(self.inertial_frame, SUN_FRAME, epoch, None).unwrap().radius_km * 1000.0;
+        let step1_sun = self.almanac.translate(self.inertial_frame, SUN_FRAME, epoch + Unit::Second * (dt / 2.0), None).unwrap().radius_km * 1000.0;
+        let step2_sun = self.almanac.translate(self.inertial_frame, SUN_FRAME, epoch + Unit::Second * dt, None).unwrap().radius_km * 1000.0;
+
+        StepEphemeris { dt, r_i2b: [step0_rot, step1_rot, step2_rot], sun_pos:  [step0_sun, step1_sun, step2_sun]}
     }
 
     pub fn line_of_sight(&mut self, n_craft: usize, comm_graph: &mut Graph) {

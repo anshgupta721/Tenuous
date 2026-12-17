@@ -6,6 +6,7 @@ use onboard_software::config::{EstimatorMatrix, EstimatorVector};
 use onboard_software::filters::ci_filter::CIFilter;
 use onboard_software::filters::ekf::BaseEKF;
 use onboard_software::measurements::{LinearMeasurement, Models};
+use onboard_software::propagator::StepEphemeris;
 use onboard_software::swarms::centralized_swarm::CentralizedSwarm;
 use onboard_software::swarms::ci_swarm::CovarianceIntersectionSwarm;
 use onboard_software::swarms::independent_swarm::IndependentSwarm;
@@ -41,13 +42,14 @@ impl<N: SwarmNavigation> NavRun<N> {
         world: &mut World,
         meas_models: &Models,
         sensor_measurements: &[SensorVector],
-        dt: f64,
+        ephemeris: &StepEphemeris,
         neighbors: &[Vec<bool>],
         full_covariance_flag: bool,
     ) -> Vec<f64> {
         let n_craft = world.crafts.len();
+
         // Propagate every spacecraft forward
-        self.nav.predict(world.epoch(), dt, &world.almanac);
+        self.nav.predict(ephemeris.dt, &ephemeris);
 
         // Add the predict step covariance matrix to full covariance history
         if full_covariance_flag {
@@ -90,10 +92,13 @@ pub fn run(
     independent.record(world, vec![f64::NAN; n_craft], full_covariance_flag);
     centralized.record(world, vec![f64::NAN; n_craft], full_covariance_flag);
     covariance_intersection.record(world, vec![f64::NAN; n_craft], full_covariance_flag);
-
+    
     for _ in 0..n {
+        // Update the ephemeris at each timestep
+        let ephemeris = &world.update_ephemeris(dt);
+
         // Propagate all spacecraft from n to n+1
-        world.step(dt);
+        world.step(ephemeris);
 
         // Update pose of the shape
         world.update_shape_pose();
@@ -113,14 +118,14 @@ pub fn run(
         centralized.nav.set_neighbors(&neighbors);
 
         // Step all navigation algorithms
-        let ind_nis = independent.step(world, &models, &meas, dt, &neighbors, full_covariance_flag);
+        let ind_nis = independent.step(world, &models, &meas, ephemeris, &neighbors, full_covariance_flag);
         let cent_nis =
-            centralized.step(world, &models, &meas, dt, &neighbors, full_covariance_flag);
+            centralized.step(world, &models, &meas, ephemeris, &neighbors, full_covariance_flag);
         let ci_nis = covariance_intersection.step(
             world,
             &models,
             &meas,
-            dt,
+            ephemeris,
             &neighbors,
             full_covariance_flag,
         );
