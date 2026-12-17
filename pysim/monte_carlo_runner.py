@@ -265,8 +265,8 @@ if __name__ == "__main__":
     Q0[:3, :3] = 1e-7**2 * np.eye(3)
     q = np.repeat(Q0[None], CRAFTS, axis=0)
 
-    dt = 360
-    save_every = 360
+    dt = 3600
+    save_every = 3600
     t_span = (0.0, 100000)
     seed = 42
 

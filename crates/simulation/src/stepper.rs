@@ -148,7 +148,7 @@ pub fn run(
         centralized.record(world, cent_nis, full_covariance_flag);
         covariance_intersection.record(world, ci_nis, full_covariance_flag);
     }
-
+    println!("Exited the simulation loop");
     vec![
         independent.history,
         centralized.history,

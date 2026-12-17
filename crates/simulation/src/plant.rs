@@ -6,7 +6,7 @@ use dynamics::forces::srp::srp_acceleration;
 use nalgebra::{SMatrix, SVector};
 use onboard_software::propagator::StepEphemeris;
 
-use crate::config::{INER_FRAME, SC_CS_AREA, SC_MASS, SC_REFLECTIVITY, SUN_MU};
+use crate::config::{SC_CS_AREA, SC_MASS, SC_REFLECTIVITY, SUN_MU};
 use crate::helper::jacobian;
 
 // use dynamics::forces::srp::srp_acceleration;
