@@ -1,8 +1,7 @@
-use anise::prelude::*;
 use nalgebra::{DMatrix, DVector, SMatrix};
 
-use crate::config::{EST_STATES, EstimatorMatrix, EstimatorVector, GRAV_STATES, SC_STATES};
-use crate::propagator::GravityDynamics;
+use crate::config::{EstimatorMatrix, EstimatorVector, GRAV_STATES, SC_STATES};
+use crate::propagator::{GravityDynamics, StepEphemeris};
 
 pub fn craft_index(i: usize) -> usize {
     GRAV_STATES + SC_STATES * i
@@ -116,7 +115,7 @@ impl CentralizedEKF {
         }
     }
 
-    pub fn predict(&mut self, epoch: Epoch, dt: f64, almanac: &Almanac) {
+    pub fn predict(&mut self, dt: f64, ephemeris: &StepEphemeris) {
         let n = self.mx.len();
         // instantiate the state transition matrix and discrete process noise matrices
         let mut phi = DMatrix::<f64>::identity(n, n);
@@ -127,7 +126,7 @@ impl CentralizedEKF {
             // Propagate each spacecraft forward then set up new mx and px
             let (next, local_phi) =
                 self.dynamics
-                    .propagate(&self.local_state(i), epoch, dt, almanac);
+                    .propagate(&self.local_state(i), &ephemeris);
 
             self.mx
                 .rows_mut(sc_state_index, SC_STATES)

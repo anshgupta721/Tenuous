@@ -1,13 +1,11 @@
 use nalgebra::{SMatrix, SVector};
 
-use anise::prelude::*;
-
 use estimation::analysis::statistics::squared_mahalanobis_distance;
 
 use crate::config::{EstimatorMatrix, EstimatorVector};
 use crate::filters::filter::Filter;
 use crate::measurements::MeasurementModel;
-use crate::propagator::GravityDynamics;
+use crate::propagator::{GravityDynamics, StepEphemeris};
 
 // MeanEstimate = [x, y, z, vx, vy, vz, theta]
 // theta = [mu, c20, c21, s21, c22, s22..]
@@ -45,9 +43,9 @@ impl Filter for BaseEKF {
         }
     }
 
-    fn predict(&mut self, epoch: Epoch, dt: f64, almanac: &Almanac) {
+    fn predict(&mut self, dt: f64, ephemeris: &StepEphemeris) {
         // Propagate mean estimate and state transition matrix forward using gravity dynamics
-        let (mx_next, phi) = self.dynamics.propagate(&self.mx, epoch, dt, almanac);
+        let (mx_next, phi) = self.dynamics.propagate(&self.mx, ephemeris);
         let noise_jacobian = self.process_noise_jacobian();
         let discrete_process_noise =
             noise_jacobian * self.process_noise * noise_jacobian.transpose() * dt; // Potentially upgrade to rk4

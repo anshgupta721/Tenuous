@@ -3,6 +3,7 @@ use nalgebra::SVector;
 
 use crate::config::{EstimatorMatrix, EstimatorVector};
 use crate::measurements::MeasurementModel;
+use crate::propagator::StepEphemeris;
 
 pub trait SwarmNavigation {
     fn new(
@@ -10,7 +11,7 @@ pub trait SwarmNavigation {
         initial_covariances: Vec<EstimatorMatrix>,
         q_matrices: Vec<EstimatorMatrix>,
     ) -> Self;
-    fn predict(&mut self, epoch: Epoch, dt: f64, almanac: &Almanac);
+    fn predict(&mut self, dt: f64, ephemeris: &StepEphemeris);
     fn correct<const M: usize, Meas: MeasurementModel<M>>(
         &mut self,
         model: &Meas,

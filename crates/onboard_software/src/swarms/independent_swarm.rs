@@ -1,9 +1,9 @@
-use anise::prelude::*;
 use nalgebra::SVector;
 
 use crate::config::{EstimatorMatrix, EstimatorVector};
 use crate::filters::filter::Filter;
 use crate::measurements::MeasurementModel;
+use crate::propagator::StepEphemeris;
 use crate::swarms::swarm_navigation::SwarmNavigation;
 
 pub struct IndependentSwarm<F: Filter> {
@@ -28,9 +28,9 @@ impl<F: Filter> SwarmNavigation for IndependentSwarm<F> {
         Self { filters }
     }
 
-    fn predict(&mut self, epoch: Epoch, dt: f64, almanac: &Almanac) {
+    fn predict(&mut self, dt: f64, ephemeris: &StepEphemeris) {
         for i in self.filters.iter_mut() {
-            F::predict(i, epoch, dt, almanac);
+            F::predict(i, dt, ephemeris);
         }
     }
 
