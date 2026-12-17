@@ -1,5 +1,5 @@
 use anise::prelude::*;
-use nalgebra::{SMatrix, SVector};
+use nalgebra::{Matrix3, SMatrix, SVector, Vector3};
 
 use dynamics::forces::srp::srp_acceleration;
 use dynamics::gravity::gravity::SphericalHarmonics;
@@ -54,29 +54,19 @@ impl GravityDynamics {
 
     fn dynamics_and_jacobian(
         &self,
-        x: EstimatorVector,
-        epoch: Epoch,
-        almanac: &Almanac,
+        x: &EstimatorVector,
+        dcm_i2b: &Matrix3<f64>,
+        sun_pos_wrt_bennu: &Vector3<f64>,
         coeffs: &HarmonicCoeffs,
     ) -> (EstimatorVector, EstimatorMatrix) {
         let r = SVector::<f64, 3>::new(x[0], x[1], x[2]);
         let v = SVector::<f64, 3>::new(x[3], x[4], x[5]);
         let mu = x[6];
 
-        let dcm_i2b = almanac
-            .rotate(self.inertial_frame, self.body_fixed_frame, epoch)
-            .unwrap()
-            .rot_mat;
-
         let r_bf = dcm_i2b * r;
 
-        let sun_pos_wrt_bennu = almanac
-            .translate(SUN_FRAME, INER_FRAME, epoch, None)
-            .unwrap()
-            .radius_km
-            * 1_000.0;
         let srp_acceleration =
-            srp_acceleration(sun_pos_wrt_bennu, r, SC_CS_AREA / SC_MASS, SC_REFLECTIVITY);
+            srp_acceleration(*sun_pos_wrt_bennu, r, SC_CS_AREA / SC_MASS, SC_REFLECTIVITY);
 
         let (accel, gradient) = self.gravity.acceleration_and_gradient(r_bf, mu, &coeffs);
 
@@ -120,28 +110,46 @@ impl GravityDynamics {
     pub fn augmented_dynamics(
         &self,
         vec: AugmentedVector,
-        epoch: Epoch,
-        almanac: &Almanac,
+        dcm_i2b: &Matrix3<f64>,
+        sun_pos: &Vector3<f64>,
         coeffs: &HarmonicCoeffs,
     ) -> AugmentedVector {
         let (x, phi) = split_state_and_stm(vec);
-        let (x_dot, jac) = self.dynamics_and_jacobian(x, epoch, almanac, coeffs);
+        let (x_dot, jac) = self.dynamics_and_jacobian(&x, dcm_i2b, sun_pos, coeffs);
         stack_state_and_stm(&x_dot, &(jac * phi))
     }
 
     pub fn propagate(
         &self,
         x0: &EstimatorVector,
-        epoch: Epoch,
-        dt: f64,
-        almanac: &Almanac,
+        ephemeris: &StepEphemeris,
     ) -> (EstimatorVector, EstimatorMatrix) {
         let coeffs = HarmonicCoeffs::from_parameters(SHM_DEGREE, &x0.as_slice()[SC_STATES + 1..]);
 
         let vec0 = stack_state_and_stm(x0, &EstimatorMatrix::identity());
         let f = |t: f64, vec: AugmentedVector| {
-            self.augmented_dynamics(vec, epoch + t * Unit::Second, almanac, &coeffs)
+            let k = ephemeris.stage(t);
+            self.augmented_dynamics(vec, &ephemeris.r_i2b[k], &ephemeris.sun_pos[k], &coeffs)
         };
-        split_state_and_stm(rk4(&f, 0.0, dt, vec0))
+        split_state_and_stm(rk4(&f, 0.0, ephemeris.dt, vec0))
+    }
+}
+
+#[derive(Clone)]
+pub struct StepEphemeris {
+    pub dt: f64,
+    pub r_i2b: [Matrix3<f64>; 3], // inertial -> body-fixed at t, t + dt/2, t + dt
+    pub sun_pos: [Vector3<f64>; 3], // Bennu-centered, meters
+}
+
+impl StepEphemeris {
+    pub fn stage(&self, t_local: f64) -> usize {
+        if t_local <= 1e-9 {
+            0
+        } else if t_local >= self.dt - 1e-9 {
+            2
+        } else {
+            1
+        }
     }
 }

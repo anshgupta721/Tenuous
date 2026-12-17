@@ -3,6 +3,7 @@ use nalgebra::SVector;
 use crate::config::{EstimatorMatrix, EstimatorVector, GravityMatrix, GravityVector};
 use crate::filters::filter::Filter;
 use crate::filters::gravity_fusion::GravityFusion;
+use crate::propagator::StepEphemeris;
 use crate::swarms::swarm_navigation::SwarmNavigation;
 
 pub struct CovarianceIntersectionSwarm<F: Filter> {
@@ -45,14 +46,9 @@ where
         covs
     }
 
-    fn predict(
-        &mut self,
-        epoch: anise::prelude::Epoch,
-        dt: f64,
-        almanac: &anise::prelude::Almanac,
-    ) {
+    fn predict(&mut self, dt: f64, ephemeris: &StepEphemeris) {
         for filter in self.filters.iter_mut() {
-            filter.predict(epoch, dt, almanac);
+            filter.predict(dt, ephemeris);
         }
     }
 

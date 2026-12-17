@@ -4,9 +4,9 @@ use dynamics::gravity::spherical_harmonics::HarmonicCoeffs;
 
 use onboard_software::config::{EstimatorMatrix, EstimatorVector};
 use onboard_software::filters::ci_filter::CIFilter;
-use onboard_software::filters::consider_ekf::ConsiderEKF;
 use onboard_software::filters::ekf::BaseEKF;
 use onboard_software::measurements::{LinearMeasurement, Models};
+use onboard_software::propagator::StepEphemeris;
 use onboard_software::swarms::centralized_swarm::CentralizedSwarm;
 use onboard_software::swarms::ci_swarm::CovarianceIntersectionSwarm;
 use onboard_software::swarms::independent_swarm::IndependentSwarm;
@@ -42,14 +42,14 @@ impl<N: SwarmNavigation> NavRun<N> {
         world: &mut World,
         meas_models: &Models,
         sensor_measurements: &[SensorVector],
-        epoch: Epoch,
-        dt: f64,
+        ephemeris: &StepEphemeris,
         neighbors: &[Vec<bool>],
         full_covariance_flag: bool,
     ) -> Vec<f64> {
         let n_craft = world.crafts.len();
+
         // Propagate every spacecraft forward
-        self.nav.predict(epoch, dt, &world.almanac);
+        self.nav.predict(ephemeris.dt, &ephemeris);
 
         // Add the predict step covariance matrix to full covariance history
         if full_covariance_flag {
@@ -94,8 +94,11 @@ pub fn run(
     covariance_intersection.record(world, vec![f64::NAN; n_craft], full_covariance_flag);
 
     for _ in 0..n {
+        // Update the ephemeris at each timestep
+        let ephemeris = &world.update_ephemeris(dt);
+
         // Propagate all spacecraft from n to n+1
-        let epoch = world.step(dt);
+        world.step(ephemeris);
 
         // Update pose of the shape
         world.update_shape_pose();
@@ -119,8 +122,7 @@ pub fn run(
             world,
             &models,
             &meas,
-            epoch,
-            dt,
+            ephemeris,
             &neighbors,
             full_covariance_flag,
         );
@@ -128,8 +130,7 @@ pub fn run(
             world,
             &models,
             &meas,
-            epoch,
-            dt,
+            ephemeris,
             &neighbors,
             full_covariance_flag,
         );
@@ -137,8 +138,7 @@ pub fn run(
             world,
             &models,
             &meas,
-            epoch,
-            dt,
+            ephemeris,
             &neighbors,
             full_covariance_flag,
         );
@@ -148,7 +148,7 @@ pub fn run(
         centralized.record(world, cent_nis, full_covariance_flag);
         covariance_intersection.record(world, ci_nis, full_covariance_flag);
     }
-
+    println!("Exited the simulation loop");
     vec![
         independent.history,
         centralized.history,

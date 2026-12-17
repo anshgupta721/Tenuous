@@ -1,6 +1,7 @@
 use crate::config::{EstimatorVector, GRAV_STATES, GravityMatrix, GravityVector, SC_STATES};
 use crate::filters::filter::Filter;
 use crate::filters::gravity_fusion::GravityFusion;
+use crate::propagator::StepEphemeris;
 
 const CI_MAX_ITERS: usize = 100;
 
@@ -124,13 +125,8 @@ impl<F: Filter> Filter for CIFilter<F> {
         self.filter.set_covariance(p);
     }
 
-    fn predict(
-        &mut self,
-        epoch: anise::prelude::Epoch,
-        dt: f64,
-        almanac: &anise::prelude::Almanac,
-    ) {
-        self.filter.predict(epoch, dt, almanac);
+    fn predict(&mut self, dt: f64, ephemeris: &StepEphemeris) {
+        self.filter.predict(dt, ephemeris);
     }
 
     fn update<const M: usize, Meas: crate::measurements::MeasurementModel<M>>(
