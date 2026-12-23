@@ -1,3 +1,5 @@
+use std::sync::LazyLock;
+
 use nalgebra::{Isometry3, Rotation3, SVector, Translation, UnitQuaternion};
 use onboard_software::config::SUN_FRAME;
 use rand::SeedableRng;
@@ -25,6 +27,41 @@ use crate::config::{
     SHAPE_MODEL, SHAPE_SCALE, SHM_DEGREE, fix_bennu_parent, load_tobj_options,
 };
 
+// Lazy lock
+static ALMANAC: LazyLock<Almanac> = LazyLock::new(|| { let almanac = Almanac::new(BSP_FILE)
+            .unwrap()
+            .load(PCA_FILE)
+            .unwrap()
+            .load(BENNU_BSP_FILE)
+            .unwrap()
+            .load(BENNU_PCA_FILE)
+            .unwrap();
+            fix_bennu_parent(almanac) }
+        );
+
+static SHAPE: LazyLock<TriMesh> = LazyLock::new(|| { 
+    // Read OBJ
+    let (models, _material) = tobj::load_obj(SHAPE_MODEL, &load_tobj_options()).unwrap();
+    let mesh = &models[0].mesh;
+
+    // Convert the tobj loaded mesh into a parry3d TriMesh object
+        let vertices: Vec<_> = mesh
+            .positions
+            .chunks_exact(3)
+            .map(|p| Vec3::new(p[0] as f64, p[1] as f64, p[2] as f64) * SHAPE_SCALE)
+            .collect();
+        let indices = mesh
+            .indices
+            .chunks_exact(3)
+            .map(|f| [f[0], f[1], f[2]])
+            .collect();
+
+    TriMesh::new(vertices, indices).unwrap()
+
+});
+
+
+
 pub struct Observables {
     specific_force: SVector<f64, 3>,
 }
@@ -43,14 +80,14 @@ pub struct Spacecraft {
 }
 
 pub struct World {
-    pub almanac: Almanac,
+    pub almanac: &'static Almanac,
     pub harmonics: HarmonicCoeffs,
     pub mu: f64,
     plant: Plant,
     epoch_0: Epoch,
     pub t: f64,
     pub crafts: Vec<Spacecraft>,
-    shape: TriMesh,
+    shape: &'static TriMesh,
     pub shape_pose: Isometry3<f64>, // Pose in body frame
     pub inertial_frame: Frame,
     pub body_fixed_frame: Frame,
@@ -65,16 +102,6 @@ impl World {
         mu: f64,
         harmonics: HarmonicCoeffs,
     ) -> Self {
-        // Loading in SPICE kernels with Almanac
-        let almanac = Almanac::new(BSP_FILE)
-            .unwrap()
-            .load(PCA_FILE)
-            .unwrap()
-            .load(BENNU_BSP_FILE)
-            .unwrap()
-            .load(BENNU_PCA_FILE)
-            .unwrap();
-        let almanac = fix_bennu_parent(almanac);
 
         // Instantiate the plant with spherical harmonics gravity and coordinate frames
         let plant = Plant::new(
@@ -99,48 +126,34 @@ impl World {
 
         // Link the asteroid shape model into the spin given by the ANISE Almanac
 
-        // Read OBJ
-        let (models, _material) = tobj::load_obj(SHAPE_MODEL, &load_tobj_options()).unwrap();
-        let mesh = &models[0].mesh;
+        
 
-        // Convert the tobj loaded mesh into a parry3d TriMesh object
-        let vertices: Vec<_> = mesh
-            .positions
-            .chunks_exact(3)
-            .map(|p| Vec3::new(p[0] as f64, p[1] as f64, p[2] as f64) * SHAPE_SCALE)
-            .collect();
-        let indices = mesh
-            .indices
-            .chunks_exact(3)
-            .map(|f| [f[0], f[1], f[2]])
-            .collect();
-
-        // Conduct BVH on the asteroid
-        eprintln!(
-            "models={} verts={} indices={} path={}",
-            models.len(),
-            mesh.positions.len() / 3,
-            mesh.indices.len(),
-            SHAPE_MODEL
-        );
-        let trimesh: TriMesh = TriMesh::new(vertices, indices).unwrap();
-
-        let max_r = mesh
-            .positions
-            .chunks_exact(3)
-            .map(|p| ((p[0] as f64).powi(2) + (p[1] as f64).powi(2) + (p[2] as f64).powi(2)).sqrt())
-            .fold(0.0, f64::max)
-            * SHAPE_SCALE;
-        eprintln!("max vertex radius = {max_r} (expect roughly 250-300 for Bennu in meters)");
+        
+        // // Conduct BVH on the asteroid
+        // eprintln!(
+        //     "models={} verts={} indices={} path={}",
+        //     models.len(),
+        //     mesh.positions.len() / 3,
+        //     mesh.indices.len(),
+        //     SHAPE_MODEL
+        // );
+        
+        // let max_r = mesh
+        //     .positions
+        //     .chunks_exact(3)
+        //     .map(|p| ((p[0] as f64).powi(2) + (p[1] as f64).powi(2) + (p[2] as f64).powi(2)).sqrt())
+        //     .fold(0.0, f64::max)
+        //     * SHAPE_SCALE;
+        // eprintln!("max vertex radius = {max_r} (expect roughly 250-300 for Bennu in meters)");
         Self {
-            almanac,
+            almanac: &*ALMANAC,
             harmonics,
             mu,
             plant,
             epoch_0,
             t: t_0,
             crafts,
-            shape: trimesh,
+            shape: &*SHAPE,
             shape_pose: Isometry3::identity(),
             body_fixed_frame: FIXED_FRAME,
             inertial_frame: INER_FRAME,
@@ -209,7 +222,7 @@ impl World {
 
         let step0_sun = self
             .almanac
-            .translate(self.inertial_frame, SUN_FRAME, epoch, None)
+            .translate(SUN_FRAME, self.inertial_frame, epoch, None)
             .unwrap()
             .radius_km
             * 1000.0;

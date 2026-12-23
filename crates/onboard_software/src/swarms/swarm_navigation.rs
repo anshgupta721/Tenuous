@@ -1,4 +1,3 @@
-use anise::prelude::*;
 use nalgebra::SVector;
 
 use crate::config::{EstimatorMatrix, EstimatorVector};

@@ -73,7 +73,7 @@ impl GravityDynamics {
         let sun_grav_accel_inertial = point_mass_acceleration(SUN_MU, r - sun_pos_wrt_bennu)
             - point_mass_acceleration(SUN_MU, -sun_pos_wrt_bennu);
 
-        let grav_inertial = dcm_i2b.transpose() * accel;
+        let grav_inertial: nalgebra::Matrix<f64, nalgebra::Const<3>, nalgebra::Const<1>, nalgebra::ArrayStorage<f64, 3, 1>> = dcm_i2b.transpose() * accel;
         let accel_inertial = grav_inertial + sun_grav_accel_inertial + srp_acceleration;
         let da_dmu = grav_inertial / mu;
 
