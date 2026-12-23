@@ -1,7 +1,7 @@
 use anise::prelude::*;
 use nalgebra::{Matrix3, SMatrix, SVector, Vector3};
 
-use dynamics::forces::srp::srp_acceleration;
+use dynamics::forces::srp::{srp_acceleration, srp_gradient};
 use dynamics::gravity::gravity::SphericalHarmonics;
 use dynamics::gravity::spherical_harmonics::HarmonicCoeffs;
 use dynamics::integrators::rk4::rk4;
