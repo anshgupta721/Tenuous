@@ -1,8 +1,7 @@
-use anise::prelude::*;
 use nalgebra::{DMatrix, DVector, SMatrix};
 
-use crate::config::{EST_STATES, EstimatorMatrix, EstimatorVector, GRAV_STATES, SC_STATES};
-use crate::propagator::GravityDynamics;
+use crate::config::{EstimatorMatrix, EstimatorVector, GRAV_STATES, SC_STATES};
+use crate::propagator::{GravityDynamics, StepEphemeris};
 
 pub fn craft_index(i: usize) -> usize {
     GRAV_STATES + SC_STATES * i
@@ -116,7 +115,7 @@ impl CentralizedEKF {
         }
     }
 
-    pub fn predict(&mut self, epoch: Epoch, dt: f64, almanac: &Almanac) {
+    pub fn predict(&mut self, dt: f64, ephemeris: &StepEphemeris) {
         let n = self.mx.len();
         // instantiate the state transition matrix and discrete process noise matrices
         let mut phi = DMatrix::<f64>::identity(n, n);
@@ -125,9 +124,7 @@ impl CentralizedEKF {
         for i in 0..self.n_craft() {
             let sc_state_index = craft_index(i);
             // Propagate each spacecraft forward then set up new mx and px
-            let (next, local_phi) =
-                self.dynamics
-                    .propagate(&self.local_state(i), epoch, dt, almanac);
+            let (next, local_phi) = self.dynamics.propagate(&self.local_state(i), &ephemeris);
 
             self.mx
                 .rows_mut(sc_state_index, SC_STATES)
@@ -159,11 +156,17 @@ impl CentralizedEKF {
     ) -> f64 {
         let pxz = &self.px * h.transpose();
         let pzz = h * &self.px * h.transpose() + r;
-        let mahalanobis_distance = (innov.transpose()
-            * pzz.clone().cholesky().expect("P_zz is singular or not positive definite").inverse()
-            * innov)[(0, 0)];
-        let kalman_gain = &pxz * pzz.clone().try_inverse().expect("P_zz is singular");
-        self.mx = &self.mx + &kalman_gain * innov;
+
+        // Factorize innovation covariance
+        let innov_cholesky = pzz.cholesky().expect("P_zz is not positive definite");
+        let solved_innov = innov_cholesky.solve(innov);
+
+        let mahalanobis_distance = innov.dot(&solved_innov);
+        let solved_pxz = innov_cholesky.solve(&pxz.transpose());
+        let kalman_gain = solved_pxz.transpose();
+
+        // Update mean
+        self.mx += &kalman_gain * innov;
 
         // Josephs form update
         let n = self.px.nrows();
@@ -172,37 +175,4 @@ impl CentralizedEKF {
         self.px = &ikh * &self.px * &ikh.transpose() + &kalman_gain * r * &kalman_gain.transpose();
         mahalanobis_distance
     }
-
-    // pub fn correct<const M: usize, Meas: MeasurementModel<M>>(
-    //     &mut self,
-    //     meas_model: &Meas,
-    //     z: &[SVector<f64, M>],
-    // ) -> Vec<f64> {
-    //     // process the measurements of every spacecraft and calculate cross and innovation covariance
-    //     let states = self.mx.len();
-    //     let mut mahalanobs = Vec::new();
-    //     for i in 0..self.n_craft() {
-    //         let local_state = self.local_state(i);
-
-    //         let mz_local = meas_model.predict(&local_state);
-    //         // Observation jacobian
-    //         let h_local = meas_model.jacobian(&local_state);
-    //         let r = meas_model.noise(&local_state);
-    //         let innov = z[i] - mz_local;
-    //         let sc_state_index = craft_index(i);
-    //         let mut h = DMatrix::<f64>::zeros(M, states);
-
-    //         h.view_mut((0, sc_state_index), (M, SC_STATES))
-    //             .copy_from(&h_local.fixed_columns::<SC_STATES>(0));
-    //         h.view_mut((0, 0), (M, GRAV_STATES))
-    //             .copy_from(&h_local.fixed_columns::<GRAV_STATES>(SC_STATES));
-
-    //         mahalanobs.push(self.local_correct(
-    //             &h,
-    //             &DVector::from_column_slice(innov.as_slice()),
-    //             &DMatrix::from_column_slice(M, M, r.as_slice()),
-    //         ));
-    //     }
-    //     mahalanobs
-    // }
 }

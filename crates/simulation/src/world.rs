@@ -1,4 +1,7 @@
+use std::sync::LazyLock;
+
 use nalgebra::{Isometry3, Rotation3, SVector, Translation, UnitQuaternion};
+use onboard_software::config::SUN_FRAME;
 use rand::SeedableRng;
 use rand_chacha::ChaCha12Rng;
 
@@ -14,6 +17,8 @@ use dynamics::gravity::gravity::SphericalHarmonics;
 use dynamics::gravity::spherical_harmonics::HarmonicCoeffs;
 use dynamics::integrators::rk4::rk4;
 
+use onboard_software::propagator::StepEphemeris;
+
 use crate::graph::Graph;
 use crate::plant::{Plant, StateVector};
 
@@ -21,6 +26,39 @@ use crate::config::{
     BENNU_BSP_FILE, BENNU_PCA_FILE, BSP_FILE, FIXED_FRAME, INER_FRAME, PCA_FILE, REF_RADIUS_SHM,
     SHAPE_MODEL, SHAPE_SCALE, SHM_DEGREE, fix_bennu_parent, load_tobj_options,
 };
+
+// Lazy lock
+static ALMANAC: LazyLock<Almanac> = LazyLock::new(|| {
+    let almanac = Almanac::new(BSP_FILE)
+        .unwrap()
+        .load(PCA_FILE)
+        .unwrap()
+        .load(BENNU_BSP_FILE)
+        .unwrap()
+        .load(BENNU_PCA_FILE)
+        .unwrap();
+    fix_bennu_parent(almanac)
+});
+
+static SHAPE: LazyLock<TriMesh> = LazyLock::new(|| {
+    // Read OBJ
+    let (models, _material) = tobj::load_obj(SHAPE_MODEL, &load_tobj_options()).unwrap();
+    let mesh = &models[0].mesh;
+
+    // Convert the tobj loaded mesh into a parry3d TriMesh object
+    let vertices: Vec<_> = mesh
+        .positions
+        .chunks_exact(3)
+        .map(|p| Vec3::new(p[0] as f64, p[1] as f64, p[2] as f64) * SHAPE_SCALE)
+        .collect();
+    let indices = mesh
+        .indices
+        .chunks_exact(3)
+        .map(|f| [f[0], f[1], f[2]])
+        .collect();
+
+    TriMesh::new(vertices, indices).unwrap()
+});
 
 pub struct Observables {
     specific_force: SVector<f64, 3>,
@@ -40,15 +78,17 @@ pub struct Spacecraft {
 }
 
 pub struct World {
-    pub almanac: Almanac,
+    pub almanac: &'static Almanac,
     pub harmonics: HarmonicCoeffs,
     pub mu: f64,
     plant: Plant,
     epoch_0: Epoch,
     pub t: f64,
     pub crafts: Vec<Spacecraft>,
-    shape: TriMesh,
+    shape: &'static TriMesh,
     pub shape_pose: Isometry3<f64>, // Pose in body frame
+    pub inertial_frame: Frame,
+    pub body_fixed_frame: Frame,
 }
 
 impl World {
@@ -60,22 +100,9 @@ impl World {
         mu: f64,
         harmonics: HarmonicCoeffs,
     ) -> Self {
-        // Loading in SPICE kernels with Almanac
-        let almanac = Almanac::new(BSP_FILE)
-            .unwrap()
-            .load(PCA_FILE)
-            .unwrap()
-            .load(BENNU_BSP_FILE)
-            .unwrap()
-            .load(BENNU_PCA_FILE)
-            .unwrap();
-        let almanac = fix_bennu_parent(almanac);
-
         // Instantiate the plant with spherical harmonics gravity and coordinate frames
         let plant = Plant::new(
             SphericalHarmonics::new(REF_RADIUS_SHM, SHM_DEGREE),
-            INER_FRAME,
-            FIXED_FRAME,
             mu,
             harmonics.clone(),
         );
@@ -96,66 +123,51 @@ impl World {
 
         // Link the asteroid shape model into the spin given by the ANISE Almanac
 
-        // Read OBJ
-        let (models, _material) = tobj::load_obj(SHAPE_MODEL, &load_tobj_options()).unwrap();
-        let mesh = &models[0].mesh;
+        // // Conduct BVH on the asteroid
+        // eprintln!(
+        //     "models={} verts={} indices={} path={}",
+        //     models.len(),
+        //     mesh.positions.len() / 3,
+        //     mesh.indices.len(),
+        //     SHAPE_MODEL
+        // );
 
-        // Convert the tobj loaded mesh into a parry3d TriMesh object
-        let vertices: Vec<_> = mesh
-            .positions
-            .chunks_exact(3)
-            .map(|p| Vec3::new(p[0] as f64, p[1] as f64, p[2] as f64) * SHAPE_SCALE)
-            .collect();
-        let indices = mesh
-            .indices
-            .chunks_exact(3)
-            .map(|f| [f[0], f[1], f[2]])
-            .collect();
-
-        // Conduct BVH on the asteroid
-        eprintln!(
-            "models={} verts={} indices={} path={}",
-            models.len(),
-            mesh.positions.len() / 3,
-            mesh.indices.len(),
-            SHAPE_MODEL
-        );
-        let trimesh: TriMesh = TriMesh::new(vertices, indices).unwrap();
-
-        let max_r = mesh
-            .positions
-            .chunks_exact(3)
-            .map(|p| ((p[0] as f64).powi(2) + (p[1] as f64).powi(2) + (p[2] as f64).powi(2)).sqrt())
-            .fold(0.0, f64::max)
-            * SHAPE_SCALE;
-        eprintln!("max vertex radius = {max_r} (expect roughly 250-300 for Bennu in meters)");
+        // let max_r = mesh
+        //     .positions
+        //     .chunks_exact(3)
+        //     .map(|p| ((p[0] as f64).powi(2) + (p[1] as f64).powi(2) + (p[2] as f64).powi(2)).sqrt())
+        //     .fold(0.0, f64::max)
+        //     * SHAPE_SCALE;
+        // eprintln!("max vertex radius = {max_r} (expect roughly 250-300 for Bennu in meters)");
         Self {
-            almanac,
+            almanac: &*ALMANAC,
             harmonics,
             mu,
             plant,
             epoch_0,
             t: t_0,
             crafts,
-            shape: trimesh,
+            shape: &*SHAPE,
             shape_pose: Isometry3::identity(),
+            body_fixed_frame: FIXED_FRAME,
+            inertial_frame: INER_FRAME,
         }
     }
 
-    pub fn step(&mut self, dt: f64) -> Epoch {
+    pub fn step(&mut self, ephemeris: &StepEphemeris) -> Epoch {
         let epoch = self.epoch();
-        for i in &mut self.crafts {
-            i.x = rk4(
+        let plant = &self.plant;
+        for craft in &mut self.crafts {
+            craft.x = rk4(
                 &(|t_local: f64, x: StateVector| {
-                    let e = self.epoch_0 + Unit::Second * t_local;
-                    self.plant.derivative(x, &self.almanac, e)
+                    plant.derivative(x, ephemeris, ephemeris.stage(t_local))
                 }),
-                self.t,
-                dt,
-                i.x,
+                0.0,
+                ephemeris.dt,
+                craft.x,
             );
         }
-        self.t += dt;
+        self.t += ephemeris.dt;
         epoch
     }
 
@@ -167,17 +179,75 @@ impl World {
         // extract what the pose of the body is wrt inertial
         let pose = self
             .almanac
-            .rotate(
-                self.plant.inertial_frame,
-                self.plant.body_fixed_frame,
-                self.epoch(),
-            )
+            .rotate(self.inertial_frame, self.body_fixed_frame, self.epoch())
             .unwrap();
         // Set the pose of the shape model
         let quaternion =
             UnitQuaternion::from_rotation_matrix(&Rotation3::from_matrix_unchecked(pose.rot_mat));
         // Translation is identity since we propagate all from a bennu centered coordinate frame
         self.shape_pose = Isometry3::from_parts(Translation::identity(), quaternion);
+    }
+
+    pub fn update_ephemeris(&self, dt: f64) -> StepEphemeris {
+        let epoch = self.epoch();
+        let step0_rot = self
+            .almanac
+            .rotate(self.inertial_frame, self.body_fixed_frame, epoch)
+            .unwrap()
+            .rot_mat;
+        let step1_rot = self
+            .almanac
+            .rotate(
+                self.inertial_frame,
+                self.body_fixed_frame,
+                epoch + Unit::Second * (dt / 2.0),
+            )
+            .unwrap()
+            .rot_mat;
+        let step2_rot = self
+            .almanac
+            .rotate(
+                self.inertial_frame,
+                self.body_fixed_frame,
+                epoch + Unit::Second * (dt),
+            )
+            .unwrap()
+            .rot_mat;
+
+        let step0_sun = self
+            .almanac
+            .translate(SUN_FRAME, self.inertial_frame, epoch, None)
+            .unwrap()
+            .radius_km
+            * 1000.0;
+        let step1_sun = self
+            .almanac
+            .translate(
+                SUN_FRAME,
+                self.inertial_frame,
+                epoch + Unit::Second * (dt / 2.0),
+                None,
+            )
+            .unwrap()
+            .radius_km
+            * 1000.0;
+        let step2_sun = self
+            .almanac
+            .translate(
+                SUN_FRAME,
+                self.inertial_frame,
+                epoch + Unit::Second * dt,
+                None,
+            )
+            .unwrap()
+            .radius_km
+            * 1000.0;
+
+        StepEphemeris {
+            dt,
+            r_i2b: [step0_rot, step1_rot, step2_rot],
+            sun_pos: [step0_sun, step1_sun, step2_sun],
+        }
     }
 
     pub fn line_of_sight(&mut self, n_craft: usize, comm_graph: &mut Graph) {

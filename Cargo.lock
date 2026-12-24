@@ -739,9 +739,8 @@ checksum = "117240f60069e65410b3ae1bb213295bd828f707b5bec6596a1afc8793ce0cbc"
 [[package]]
 name = "dynamics"
 version = "0.1.0"
-source = "git+https://github.com/anshgupta721/Azimuth.git#300143644b15bb90c53df6d9ed74f6263fd37521"
+source = "git+https://github.com/anshgupta721/Azimuth.git#430af40338dbc411412c67bfb964316640f29e17"
 dependencies = [
- "fs",
  "nalgebra",
 ]
 
@@ -794,7 +793,7 @@ dependencies = [
 [[package]]
 name = "estimation"
 version = "0.1.0"
-source = "git+https://github.com/anshgupta721/Azimuth.git#300143644b15bb90c53df6d9ed74f6263fd37521"
+source = "git+https://github.com/anshgupta721/Azimuth.git#430af40338dbc411412c67bfb964316640f29e17"
 dependencies = [
  "nalgebra",
 ]
@@ -864,6 +863,7 @@ dependencies = [
 ]
 
 [[package]]
+<<<<<<< HEAD
 name = "fs"
 version = "0.0.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -909,44 +909,12 @@ dependencies = [
 ]
 
 [[package]]
+=======
+>>>>>>> main
 name = "futures-core"
 version = "0.3.34"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "92d699e522242e69e3003b94ecc1f960f3a5e015aa7c5d7486e65ad01dd94f5e"
-
-[[package]]
-name = "futures-executor"
-version = "0.3.34"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "031b47cf1a3c6cc8bc2fc76cd437f521619387907d469316e7c0bc278f1f5432"
-dependencies = [
- "futures-core",
- "futures-task",
- "futures-util",
-]
-
-[[package]]
-name = "futures-io"
-version = "0.3.34"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "53c0fa8157de1303bfffdaa1cc2a673bfffb60102f76b0ef4441659124373fed"
-
-[[package]]
-name = "futures-macro"
-version = "0.3.34"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9fb9654ba8355388abeb8dcb4fc62f511300867002afc858860463bdd9fe0c44"
-dependencies = [
- "proc-macro2",
- "quote",
- "syn 3.0.10",
-]
-
-[[package]]
-name = "futures-sink"
-version = "0.3.34"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1944426bf7d03f1d14f708785e4b33efd750b36d48a157b836b3efc15ede8e1d"
 
 [[package]]
 name = "futures-task"
@@ -960,13 +928,8 @@ version = "0.3.34"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0d50a92467f8ba5dd6e3ee5d4bd04d73ab2e4e1c44474a0674821dfce14b79bc"
 dependencies = [
- "futures-channel",
  "futures-core",
- "futures-io",
- "futures-macro",
- "futures-sink",
  "futures-task",
- "memchr",
  "pin-project-lite",
  "slab",
 ]
@@ -1608,7 +1571,7 @@ checksum = "c17f346186eccb574ba5581acefc514f0c70a642db4f96e245034a0a158a7168"
 [[package]]
 name = "math"
 version = "0.1.0"
-source = "git+https://github.com/anshgupta721/Azimuth.git#300143644b15bb90c53df6d9ed74f6263fd37521"
+source = "git+https://github.com/anshgupta721/Azimuth.git#430af40338dbc411412c67bfb964316640f29e17"
 dependencies = [
  "nalgebra",
 ]
@@ -2715,7 +2678,7 @@ dependencies = [
 [[package]]
 name = "sensors"
 version = "0.1.0"
-source = "git+https://github.com/anshgupta721/Azimuth.git#300143644b15bb90c53df6d9ed74f6263fd37521"
+source = "git+https://github.com/anshgupta721/Azimuth.git#430af40338dbc411412c67bfb964316640f29e17"
 dependencies = [
  "nalgebra",
  "rand",

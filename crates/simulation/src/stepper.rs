@@ -4,9 +4,9 @@ use dynamics::gravity::spherical_harmonics::HarmonicCoeffs;
 
 use onboard_software::config::{EstimatorMatrix, EstimatorVector};
 use onboard_software::filters::ci_filter::CIFilter;
-use onboard_software::filters::consider_ekf::ConsiderEKF;
 use onboard_software::filters::ekf::BaseEKF;
 use onboard_software::measurements::{LinearMeasurement, Models};
+use onboard_software::propagator::StepEphemeris;
 use onboard_software::swarms::centralized_swarm::CentralizedSwarm;
 use onboard_software::swarms::ci_swarm::CovarianceIntersectionSwarm;
 use onboard_software::swarms::independent_swarm::IndependentSwarm;
@@ -30,7 +30,7 @@ pub struct NavRun<N: SwarmNavigation> {
 impl<N: SwarmNavigation> NavRun<N> {
     pub fn new(nav: N, world: &World, steps: usize, full_cov: bool) -> Self {
         let n_craft = world.crafts.len();
-        let mut history = History::with_capacity(steps + 1, n_craft);
+        let mut history = History::with_capacity(steps, n_craft);
         if full_cov {
             history.cov_full.extend(nav.covariance());
         }
@@ -42,13 +42,14 @@ impl<N: SwarmNavigation> NavRun<N> {
         world: &mut World,
         meas_models: &Models,
         sensor_measurements: &[SensorVector],
-        dt: f64,
+        ephemeris: &StepEphemeris,
         neighbors: &[Vec<bool>],
         full_covariance_flag: bool,
     ) -> Vec<f64> {
         let n_craft = world.crafts.len();
+
         // Propagate every spacecraft forward
-        self.nav.predict(world.epoch(), dt, &world.almanac);
+        self.nav.predict(ephemeris.dt, &ephemeris);
 
         // Add the predict step covariance matrix to full covariance history
         if full_covariance_flag {
@@ -93,8 +94,11 @@ pub fn run(
     covariance_intersection.record(world, vec![f64::NAN; n_craft], full_covariance_flag);
 
     for _ in 0..n {
+        // Update the ephemeris at each timestep
+        let ephemeris = &world.update_ephemeris(dt);
+
         // Propagate all spacecraft from n to n+1
-        world.step(dt);
+        world.step(ephemeris);
 
         // Update pose of the shape
         world.update_shape_pose();
@@ -114,14 +118,27 @@ pub fn run(
         centralized.nav.set_neighbors(&neighbors);
 
         // Step all navigation algorithms
-        let ind_nis = independent.step(world, &models, &meas, dt, &neighbors, full_covariance_flag);
-        let cent_nis =
-            centralized.step(world, &models, &meas, dt, &neighbors, full_covariance_flag);
+        let ind_nis = independent.step(
+            world,
+            &models,
+            &meas,
+            ephemeris,
+            &neighbors,
+            full_covariance_flag,
+        );
+        let cent_nis = centralized.step(
+            world,
+            &models,
+            &meas,
+            ephemeris,
+            &neighbors,
+            full_covariance_flag,
+        );
         let ci_nis = covariance_intersection.step(
             world,
             &models,
             &meas,
-            dt,
+            ephemeris,
             &neighbors,
             full_covariance_flag,
         );
@@ -131,7 +148,7 @@ pub fn run(
         centralized.record(world, cent_nis, full_covariance_flag);
         covariance_intersection.record(world, ci_nis, full_covariance_flag);
     }
-
+    println!("Exited the simulation loop");
     vec![
         independent.history,
         centralized.history,
@@ -173,7 +190,7 @@ pub fn sim_stepper(
 
     let mut comm_graph = Graph::new(n_craft);
 
-    let n = ((t_span[1] - world.t) / dt).ceil() as usize;
+    let n = ((t_span[1] - world.t) / dt).ceil() as usize + 1;
 
     let independent = NavRun::new(
         IndependentSwarm::<BaseEKF>::new(est_x_0.clone(), p_0.clone(), q.clone()),

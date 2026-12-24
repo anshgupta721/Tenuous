@@ -1,8 +1,8 @@
-use anise::prelude::*;
 use nalgebra::SVector;
 
 use crate::config::{EstimatorMatrix, EstimatorVector};
 use crate::measurements::MeasurementModel;
+use crate::propagator::StepEphemeris;
 
 pub trait Filter {
     fn new(
@@ -10,7 +10,7 @@ pub trait Filter {
         initial_state_covariance: EstimatorMatrix,
         process_noise: EstimatorMatrix,
     ) -> Self;
-    fn predict(&mut self, epoch: Epoch, dt: f64, almanac: &Almanac);
+    fn predict(&mut self, dt: f64, ephemeris: &StepEphemeris);
     fn update<const M: usize, Meas: MeasurementModel<M>>(
         &mut self,
         model: &Meas,

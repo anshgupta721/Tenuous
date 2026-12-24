@@ -1,4 +1,3 @@
-use anise::prelude::*;
 use nalgebra::SMatrix;
 
 use estimation::analysis::statistics::squared_mahalanobis_distance;
@@ -9,7 +8,7 @@ use crate::config::{
 use crate::filters::ci_filter::choose_weights;
 use crate::filters::filter::Filter;
 use crate::filters::gravity_fusion::GravityFusion;
-use crate::propagator::GravityDynamics;
+use crate::propagator::{GravityDynamics, StepEphemeris};
 
 pub struct SplitCIFilter {
     mx: EstimatorVector,
@@ -155,9 +154,9 @@ impl Filter for SplitCIFilter {
         self.p_correlated = EstimatorMatrix::zeros();
     }
 
-    fn predict(&mut self, epoch: anise::prelude::Epoch, dt: f64, almanac: &Almanac) {
+    fn predict(&mut self, dt: f64, ephemeris: &StepEphemeris) {
         // Propagate mean estimate and state transition matrix forward using gravity dynamics
-        let (mx_next, phi) = self.dynamics.propagate(&self.mx, epoch, dt, almanac);
+        let (mx_next, phi) = self.dynamics.propagate(&self.mx, ephemeris);
         let noise_jacobian = self.process_noise_jacobian();
         let discrete_process_noise =
             noise_jacobian * self.process_noise * noise_jacobian.transpose() * dt; // Potentially upgrade to rk4
