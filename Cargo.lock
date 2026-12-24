@@ -447,7 +447,7 @@ checksum = "117240f60069e65410b3ae1bb213295bd828f707b5bec6596a1afc8793ce0cbc"
 [[package]]
 name = "dynamics"
 version = "0.1.0"
-source = "git+https://github.com/anshgupta721/Azimuth.git#ca9577111e796eb0f93a8e88d4ba049d3dd195b1"
+source = "git+https://github.com/anshgupta721/Azimuth.git#430af40338dbc411412c67bfb964316640f29e17"
 dependencies = [
  "nalgebra",
 ]
@@ -485,7 +485,7 @@ checksum = "00d174d5400e5e8fd687ad1049e2f578285fa914201b1af7e8b112a4546bd826"
 [[package]]
 name = "estimation"
 version = "0.1.0"
-source = "git+https://github.com/anshgupta721/Azimuth.git#ca9577111e796eb0f93a8e88d4ba049d3dd195b1"
+source = "git+https://github.com/anshgupta721/Azimuth.git#430af40338dbc411412c67bfb964316640f29e17"
 dependencies = [
  "nalgebra",
 ]
@@ -1006,7 +1006,7 @@ checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 [[package]]
 name = "math"
 version = "0.1.0"
-source = "git+https://github.com/anshgupta721/Azimuth.git#ca9577111e796eb0f93a8e88d4ba049d3dd195b1"
+source = "git+https://github.com/anshgupta721/Azimuth.git#430af40338dbc411412c67bfb964316640f29e17"
 dependencies = [
  "nalgebra",
 ]
@@ -1748,7 +1748,7 @@ dependencies = [
 [[package]]
 name = "sensors"
 version = "0.1.0"
-source = "git+https://github.com/anshgupta721/Azimuth.git#ca9577111e796eb0f93a8e88d4ba049d3dd195b1"
+source = "git+https://github.com/anshgupta721/Azimuth.git#430af40338dbc411412c67bfb964316640f29e17"
 dependencies = [
  "nalgebra",
  "rand",

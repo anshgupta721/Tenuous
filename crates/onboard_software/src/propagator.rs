@@ -1,7 +1,7 @@
 use anise::prelude::*;
 use nalgebra::{Matrix3, SMatrix, SVector, Vector3};
 
-use dynamics::forces::srp::srp_acceleration;
+use dynamics::forces::srp::{srp_acceleration, srp_gradient};
 use dynamics::gravity::gravity::SphericalHarmonics;
 use dynamics::gravity::spherical_harmonics::HarmonicCoeffs;
 use dynamics::integrators::rk4::rk4;
@@ -66,18 +66,31 @@ impl GravityDynamics {
         let r_bf = dcm_i2b * r;
 
         let srp_acceleration =
-            srp_acceleration(*sun_pos_wrt_bennu, r, SC_CS_AREA / SC_MASS, SC_REFLECTIVITY);
+            srp_acceleration(r, *sun_pos_wrt_bennu, SC_CS_AREA / SC_MASS, SC_REFLECTIVITY);
+        let srp_gradient =
+            srp_gradient(r, *sun_pos_wrt_bennu, SC_CS_AREA / SC_MASS, SC_REFLECTIVITY);
 
         let (accel, gradient) = self.gravity.acceleration_and_gradient(r_bf, mu, &coeffs);
 
         let sun_grav_accel_inertial = point_mass_acceleration(SUN_MU, r - sun_pos_wrt_bennu)
             - point_mass_acceleration(SUN_MU, -sun_pos_wrt_bennu);
+        let d = r - sun_pos_wrt_bennu;
+        let d_norm = d.norm();
+        let d_hat = d / d_norm;
+        let sun_gradient = (SUN_MU / (d_norm * d_norm * d_norm))
+            * (3.0 * d_hat * d_hat.transpose() - Matrix3::<f64>::identity());
 
-        let grav_inertial = dcm_i2b.transpose() * accel;
+        let grav_inertial: nalgebra::Matrix<
+            f64,
+            nalgebra::Const<3>,
+            nalgebra::Const<1>,
+            nalgebra::ArrayStorage<f64, 3, 1>,
+        > = dcm_i2b.transpose() * accel;
         let accel_inertial = grav_inertial + sun_grav_accel_inertial + srp_acceleration;
         let da_dmu = grav_inertial / mu;
 
-        let gradient_inertial: SMatrix<f64, 3, 3> = dcm_i2b.transpose() * gradient * dcm_i2b;
+        let gradient_inertial: SMatrix<f64, 3, 3> =
+            dcm_i2b.transpose() * gradient * dcm_i2b + srp_gradient + sun_gradient;
         let accel_partials = self.gravity.acceleration_partials::<SHM_PARAMS>(r_bf, mu);
 
         // Build vector of r_dot, v_dot, mu_dot, coeffs_dot

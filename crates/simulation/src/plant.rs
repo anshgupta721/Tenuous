@@ -52,8 +52,8 @@ impl Plant {
 
         let bennu_grav_accel_inertial = r_b2i * bennu_grav_accel;
         let srp_acceleration = srp_acceleration(
-            sun_pos_wrt_bennu,
             pos_inertial,
+            sun_pos_wrt_bennu,
             SC_CS_AREA / SC_MASS,
             SC_REFLECTIVITY,
         );
