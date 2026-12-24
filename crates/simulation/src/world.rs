@@ -223,8 +223,8 @@ impl World {
         let step1_sun = self
             .almanac
             .translate(
-                self.inertial_frame,
                 SUN_FRAME,
+                self.inertial_frame,
                 epoch + Unit::Second * (dt / 2.0),
                 None,
             )
@@ -234,8 +234,8 @@ impl World {
         let step2_sun = self
             .almanac
             .translate(
-                self.inertial_frame,
                 SUN_FRAME,
+                self.inertial_frame,
                 epoch + Unit::Second * dt,
                 None,
             )
