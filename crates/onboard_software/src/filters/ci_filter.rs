@@ -1,4 +1,4 @@
-use crate::config::{EstimatorVector, GRAV_STATES, GravityMatrix, GravityVector, SC_STATES};
+use crate::config::{EstimatorVector, EstimatorMatrix, GRAV_STATES, GravityMatrix, GravityVector, SC_STATES};
 use crate::filters::filter::Filter;
 use crate::filters::gravity_fusion::GravityFusion;
 use crate::propagator::StepEphemeris;
@@ -59,6 +59,8 @@ impl<F: Filter> GravityFusion for CIFilter<F> {
     }
 
     /// Replace the gravity block and correct the rest of the state consistently.
+    /// The decision to not update P_ss is made
+    /// P_sg: an approximation, with no guarantee for the joint covariance
     fn apply_gravity_fusion(&mut self, gravity_msg: &[Self::Packet]) {
         let Some(own_info) = self.gravity_covariance().try_inverse() else {
             return;
@@ -93,9 +95,10 @@ impl<F: Filter> GravityFusion for CIFilter<F> {
 
 
         let covariance = self.filter.covariance();
-        let p_sg_star = covariance.fixed_view::<SC_STATES, GRAV_STATES>(0, SC_STATES);
-        let p_sg_dagger_upper = p_sg_star * a.transpose();
-        let p_sg_dagger_lower = a * p_sg_star; // not sure if this needs to be transpose or not
+        let p_sg_star_upper = covariance.fixed_view::<SC_STATES, GRAV_STATES>(0, SC_STATES);
+        let p_sg_star_lower = covariance.fixed_view::<GRAV_STATES, SC_STATES>(SC_STATES, 0);
+        let p_sg_dagger_upper = p_sg_star_upper * a.transpose();
+        let p_sg_dagger_lower = a * p_sg_star_lower; 
 
 
         let mut p_final = covariance;
@@ -112,9 +115,9 @@ impl<F: Filter> GravityFusion for CIFilter<F> {
 
 impl<F: Filter> Filter for CIFilter<F> {
     fn new(
-        initial_state_guess: crate::config::EstimatorVector,
-        initial_state_covariance: crate::config::EstimatorMatrix,
-        process_noise: crate::config::EstimatorMatrix,
+        initial_state_guess: EstimatorVector,
+        initial_state_covariance: EstimatorMatrix,
+        process_noise: EstimatorMatrix,
     ) -> Self {
         Self {
             filter: F::new(initial_state_guess, initial_state_covariance, process_noise),
