@@ -28,39 +28,37 @@ use crate::config::{
 };
 
 // Lazy lock
-static ALMANAC: LazyLock<Almanac> = LazyLock::new(|| { let almanac = Almanac::new(BSP_FILE)
-            .unwrap()
-            .load(PCA_FILE)
-            .unwrap()
-            .load(BENNU_BSP_FILE)
-            .unwrap()
-            .load(BENNU_PCA_FILE)
-            .unwrap();
-            fix_bennu_parent(almanac) }
-        );
+static ALMANAC: LazyLock<Almanac> = LazyLock::new(|| {
+    let almanac = Almanac::new(BSP_FILE)
+        .unwrap()
+        .load(PCA_FILE)
+        .unwrap()
+        .load(BENNU_BSP_FILE)
+        .unwrap()
+        .load(BENNU_PCA_FILE)
+        .unwrap();
+    fix_bennu_parent(almanac)
+});
 
-static SHAPE: LazyLock<TriMesh> = LazyLock::new(|| { 
+static SHAPE: LazyLock<TriMesh> = LazyLock::new(|| {
     // Read OBJ
     let (models, _material) = tobj::load_obj(SHAPE_MODEL, &load_tobj_options()).unwrap();
     let mesh = &models[0].mesh;
 
     // Convert the tobj loaded mesh into a parry3d TriMesh object
-        let vertices: Vec<_> = mesh
-            .positions
-            .chunks_exact(3)
-            .map(|p| Vec3::new(p[0] as f64, p[1] as f64, p[2] as f64) * SHAPE_SCALE)
-            .collect();
-        let indices = mesh
-            .indices
-            .chunks_exact(3)
-            .map(|f| [f[0], f[1], f[2]])
-            .collect();
+    let vertices: Vec<_> = mesh
+        .positions
+        .chunks_exact(3)
+        .map(|p| Vec3::new(p[0] as f64, p[1] as f64, p[2] as f64) * SHAPE_SCALE)
+        .collect();
+    let indices = mesh
+        .indices
+        .chunks_exact(3)
+        .map(|f| [f[0], f[1], f[2]])
+        .collect();
 
     TriMesh::new(vertices, indices).unwrap()
-
 });
-
-
 
 pub struct Observables {
     specific_force: SVector<f64, 3>,
@@ -102,7 +100,6 @@ impl World {
         mu: f64,
         harmonics: HarmonicCoeffs,
     ) -> Self {
-
         // Instantiate the plant with spherical harmonics gravity and coordinate frames
         let plant = Plant::new(
             SphericalHarmonics::new(REF_RADIUS_SHM, SHM_DEGREE),
@@ -126,9 +123,6 @@ impl World {
 
         // Link the asteroid shape model into the spin given by the ANISE Almanac
 
-        
-
-        
         // // Conduct BVH on the asteroid
         // eprintln!(
         //     "models={} verts={} indices={} path={}",
@@ -137,7 +131,7 @@ impl World {
         //     mesh.indices.len(),
         //     SHAPE_MODEL
         // );
-        
+
         // let max_r = mesh
         //     .positions
         //     .chunks_exact(3)
