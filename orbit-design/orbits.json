@@ -3,8 +3,8 @@
   "orbit_defaults": { "B_kg_m2": 62.0, "rho": 0.4 },
   "orbits": [
     { "name": "sc1", "a_km": 1.0, "phase_deg": 0 },
-    { "name": "sc2", "a_km": 1.0, "phase_deg": 90 },
-    { "name": "sc3", "a_km": 1.0, "phase_deg": 180 },
-    { "name": "sc4", "a_km": 1.0, "phase_deg": 270 }
+    { "name": "sc2", "a_km": 1.0, "phase_deg": 180 },
+    { "name": "sc3", "a_km": 2.0, "phase_deg": 90 },
+    { "name": "sc4", "a_km": 2.0, "phase_deg": 270 }
   ]
 }
