@@ -1,4 +1,10 @@
 """Run the simulation entry point."""
+import os
+for var in ("RAYON_NUM_THREADS", "OMP_NUM_THREADS",
+            "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
+    os.environ[var] = "1"
+import threading
+threading.stack_size(128 * 1024 * 1024)  # 256 MB per new thread
 
 import numpy as np
 import matplotlib.pyplot as plt
@@ -8,6 +14,8 @@ from plots.orbit_3d import plot_orbit_3d
 from plots.three_sigma import plot_run_overlay
 from plots.consistency import plot_chi2
 from plots.gravity_heatmap import plot_grav_error_heatmap
+from plots.compare_open_loop import compare_navs
+
 from gravity_field import (
     load_gravity_field,
     load_gravity_field_covariance,
@@ -41,6 +49,7 @@ def one_run(
     dt,
     save_every,
     full_cov,
+    high_coeffs,
 ):
     crafts, craft_states = x_0.shape
     seed = base_seed + run
@@ -58,13 +67,17 @@ def one_run(
     )
     est_x_0 = np.concatenate((x_0 + sc_noise, nominal_est), axis=1)
 
+    # Sampled low-degree terms plus fixed high-degree terms (truth only)
+    full_truth = np.concatenate((true_gravity, high_coeffs))
+
+    print("Starting a rust sim")
     out = pysim_runner(
         epoch_0,
         x_0,
         est_x_0,
         p0,
         q0,
-        true_gravity,
+        full_truth,
         list(t_span),
         dt,
         save_every,
@@ -86,6 +99,7 @@ def run_monte_carlo(
     t_span,
     dt,
     save_every,
+    high_coeffs,
     base_seed=0,
     full_cov=False,
     workers=1,
@@ -112,6 +126,7 @@ def run_monte_carlo(
             dt,
             save_every,
             full_cov,
+            high_coeffs,
         )
 
     if workers == 1:
@@ -193,8 +208,8 @@ if __name__ == "__main__":
     epoch_0 = "2019-06-13T11:23:27.30 UTC"
     MEAN_COEFFS_STR = "pysim/data/chesley_coeffs.csv"
     COVAR_COEFFS_STR = "pysim/data/chesley_coeffs_covariance.csv"
+    estimated_degree = 10
     truth_degree = 10
-    estimated_degree = 5
     sc_states = 6
     truth_x_0 = np.array(
         [
@@ -246,6 +261,16 @@ if __name__ == "__main__":
         ([mu], load_gravity_field(MEAN_COEFFS_STR, truth_degree))
     )
     truth_gravity_cov = load_gravity_field_covariance(COVAR_COEFFS_STR, truth_degree)
+    HIGH_COEFFS_STR = "pysim/data/coeffs_deg20.csv"
+    high_degree = 20
+    high_coeffs = load_gravity_field(HIGH_COEFFS_STR, high_degree)[
+        length_from_degree(truth_degree):
+    ]
+    assert high_coeffs.size == (
+        length_from_degree(high_degree) - length_from_degree(truth_degree)
+    )
+
+
     CRAFT_STATES = truth_x_0.shape[1]
     EST_GRAV_STATES = (
         length_from_degree(estimated_degree) + 1
@@ -263,11 +288,10 @@ if __name__ == "__main__":
 
     p_single = np.asarray(block_diag(sc_p_0, gravity_p_0), dtype=np.float64)
 
-    # print(p_single)
 
     p_0 = np.repeat(p_single[None], CRAFTS, axis=0)
     Q0 = np.zeros((N_STATES, N_STATES))
-    Q0[:3, :3] = 1e-7**2 * np.eye(3)
+    Q0[:3, :3] = 1e-8**2 * np.eye(3)
     q = np.repeat(Q0[None], CRAFTS, axis=0)
 
     dt = 3600
@@ -275,15 +299,16 @@ if __name__ == "__main__":
     t_span = (0.0, 5000000)
     seed = 42
 
-    n_runs = 2
-    runs_to_plot = 2
+    n_runs = 50
+    runs_to_plot = 10
 
     NAVS = (
         "independent",
         "centralized",
-        "covariance_intersection",
+        "open_ci"
     )  # match Rust NAV_NAMES
-    workers = min(n_runs, os.cpu_count() or 1)
+    workers = 3
+    print("starting sim")
     dicts, true_fields = run_monte_carlo(
         n_runs,
         epoch_0,
@@ -296,8 +321,9 @@ if __name__ == "__main__":
         t_span,
         dt,
         save_every,
+        high_coeffs=high_coeffs,
         base_seed=seed,
-        full_cov=True,
+        full_cov=False,
         workers=workers,
     )
 
@@ -401,3 +427,4 @@ if __name__ == "__main__":
         degrees=range(2, estimated_degree + 1),
     )
     fig.savefig("plots/rms_vs_time.png", dpi=200)
+    compare_navs(dicts, true_fields, prior_sigma, CRAFT_STATES, save_dir="plots")
