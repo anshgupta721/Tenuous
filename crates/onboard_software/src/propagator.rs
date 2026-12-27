@@ -1,4 +1,3 @@
-use anise::prelude::*;
 use nalgebra::{Matrix3, SMatrix, SVector, Vector3};
 
 use dynamics::forces::srp::{srp_acceleration, srp_gradient};
@@ -7,7 +6,7 @@ use dynamics::gravity::spherical_harmonics::HarmonicCoeffs;
 use dynamics::integrators::rk4::rk4;
 
 use crate::config::{
-    AugmentedVector, EST_MAT_LENGTH, EST_STATES, EstimatorMatrix, EstimatorVector, FIXED_FRAME, INER_FRAME, REF_RADIUS_SHM, SC_CS_AREA, SC_MASS, SC_REFLECTIVITY, SC_STATES, SHM_DEGREE, SHM_PARAMS, STM_LENGTH, SUN_MU, GRAV_STATES, StmTop
+    AugmentedVector, EST_STATES, EstimatorMatrix, EstimatorVector, REF_RADIUS_SHM, SC_CS_AREA, SC_MASS, SC_REFLECTIVITY, SC_STATES, SHM_DEGREE, SHM_PARAMS, STM_LENGTH, SUN_MU, GRAV_STATES, StmTop
 };
 
 fn point_mass_acceleration(mu: f64, pos_body_fixed: SVector<f64, 3>) -> SVector<f64, 3> {
