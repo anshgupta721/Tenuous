@@ -4,7 +4,7 @@ use nalgebra::{SMatrix, SVector};
 use anise::prelude::*;
 
 pub const SC_STATES: usize = 6;
-pub const SHM_DEGREE: usize = 5;
+pub const SHM_DEGREE: usize = 10;
 pub const SHM_PARAMS: usize = (SHM_DEGREE + 1) * (SHM_DEGREE + 1) - 4; // Estimator SHM degree
 pub const GRAV_STATES: usize = 1 + SHM_PARAMS;
 pub const EST_STATES: usize = SC_STATES + GRAV_STATES;

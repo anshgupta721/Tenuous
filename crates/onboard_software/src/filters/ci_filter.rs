@@ -24,7 +24,7 @@ pub fn choose_weights(infos: &[GravityMatrix]) -> Vec<f64> {
             .inverse();
 
         for i in 0..n_craft {
-            w[i] *= (p * infos[i]).trace() / GRAV_STATES as f64;
+            w[i] *= p.component_mul(&infos[i]).sum() / GRAV_STATES as f64;
         }
     }
     w
@@ -61,9 +61,10 @@ impl<F: Filter> GravityFusion for CIFilter<F> {
     /// Replace the gravity block and correct the rest of the state consistently.
     /// The decision to not update P_ss is made
     /// P_sg: an approximation, with no guarantee for the joint covariance
-    fn apply_gravity_fusion(&mut self, gravity_msg: &[Self::Packet]) {
+    fn fuse_gravity(&self, gravity_msg: &[Self::Packet]) -> (EstimatorVector, EstimatorMatrix) {
+        
         let Some(own_info) = self.gravity_covariance().try_inverse() else {
-            return;
+            return (self.filter.estimate(), self.filter.covariance());
         };
 
         let mut infos: Vec<GravityMatrix> = Vec::with_capacity(gravity_msg.len() + 1);
@@ -94,22 +95,23 @@ impl<F: Filter> GravityFusion for CIFilter<F> {
             .copy_from(&m_fused);
 
 
-        let covariance = self.filter.covariance();
-        let p_sg_star_upper = covariance.fixed_view::<SC_STATES, GRAV_STATES>(0, SC_STATES);
-        let p_sg_star_lower = covariance.fixed_view::<GRAV_STATES, SC_STATES>(SC_STATES, 0);
-        let p_sg_dagger_upper = p_sg_star_upper * a.transpose();
-        let p_sg_dagger_lower = a * p_sg_star_lower; 
+        // let covariance = self.filter.covariance();
+        // let p_sg_star_upper = covariance.fixed_view::<SC_STATES, GRAV_STATES>(0, SC_STATES);
+        // let p_sg_star_lower = covariance.fixed_view::<GRAV_STATES, SC_STATES>(SC_STATES, 0);
+        // let p_sg_dagger_upper = p_sg_star_upper * a.transpose();
+        // let p_sg_dagger_lower = a * p_sg_star_lower; 
 
 
         let mut p_final = covariance;
         p_final
             .fixed_view_mut::<GRAV_STATES, GRAV_STATES>(SC_STATES, SC_STATES)
             .copy_from(&fused_p_gravity);
-        p_final.fixed_view_mut::<SC_STATES, GRAV_STATES>(0, SC_STATES).copy_from(&p_sg_dagger_upper);
-        p_final.fixed_view_mut::<GRAV_STATES, SC_STATES>(SC_STATES, 0).copy_from(&p_sg_dagger_lower);
+        // p_final.fixed_view_mut::<SC_STATES, GRAV_STATES>(0, SC_STATES).copy_from(&p_sg_dagger_upper);
+        // p_final.fixed_view_mut::<GRAV_STATES, SC_STATES>(SC_STATES, 0).copy_from(&p_sg_dagger_lower);
 
-        self.filter.set_estimate(x_final);
-        self.filter.set_covariance(p_final);
+        // self.filter.set_estimate(x_final);
+        // self.filter.set_covariance(p_final);
+        (x_final, p_final)
     }
 }
 

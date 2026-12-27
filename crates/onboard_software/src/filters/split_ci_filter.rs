@@ -64,10 +64,10 @@ impl GravityFusion for SplitCIFilter {
     }
 
     /// Replace the gravity block and correct the rest of the state consistently.
-    fn apply_gravity_fusion(&mut self, gravity_msg: &[Self::Packet]) {
+    fn fuse_gravity(&self, gravity_msg: &[Self::Packet]) -> (EstimatorVector, EstimatorMatrix) {
         // Received packet is mean, p_i, p_c
         if gravity_msg.is_empty() {
-            return;
+            return(self.estimate(), self.covariance());
         }
         
         let own: (_, _, _) = self.gravity_packet();
@@ -107,17 +107,19 @@ impl GravityFusion for SplitCIFilter {
         x_final
             .fixed_rows_mut::<GRAV_STATES>(SC_STATES)
             .copy_from(&m_fused);
-        self.mx = x_final;
+        // self.mx = x_final;
 
         let floor =
             GravityMatrix::from_diagonal(&p_fused.diagonal().map(|v| v * self.p_i_floor_frac));
-        self.p_independent
-            .fixed_view_mut::<GRAV_STATES, GRAV_STATES>(SC_STATES, SC_STATES)
-            .copy_from(&floor);
+        // self.p_independent
+        //     .fixed_view_mut::<GRAV_STATES, GRAV_STATES>(SC_STATES, SC_STATES)
+        //     .copy_from(&floor);
 
-        self.p_correlated
-            .fixed_view_mut::<GRAV_STATES, GRAV_STATES>(SC_STATES, SC_STATES)
-            .copy_from(&(p_fused - floor));
+        // self.p_correlated
+        //     .fixed_view_mut::<GRAV_STATES, GRAV_STATES>(SC_STATES, SC_STATES)
+        //     .copy_from(&(p_fused - floor));
+
+        (x_final, self.covariance())
     }
 }
 

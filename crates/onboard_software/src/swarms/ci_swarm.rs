@@ -6,8 +6,26 @@ use crate::filters::gravity_fusion::GravityFusion;
 use crate::propagator::StepEphemeris;
 use crate::swarms::swarm_navigation::SwarmNavigation;
 
+pub enum LoopMode {
+    Open,
+    Closed
+}
+
 pub struct CovarianceIntersectionSwarm<F: Filter> {
     filters: Vec<F>,
+    mode: LoopMode,
+    fused: Vec<Option<(EstimatorVector, EstimatorMatrix)>>,
+}
+
+impl<F: Filter> CovarianceIntersectionSwarm<F> {
+    pub fn with_mode(mut self, mode: LoopMode) -> Self {
+        self.mode = mode;
+        self
+    }
+
+    fn clear_fused(&mut self) {
+        self.fused.iter_mut().for_each(|f| *f = None);
+    }
 }
 
 impl<F> SwarmNavigation for CovarianceIntersectionSwarm<F>
@@ -27,26 +45,34 @@ where
                 q_matrices[i],
             ));
         }
-        Self { filters }
+        let fused = vec![None; filters.len()];
+        Self { filters, mode: LoopMode::Closed, fused}
     }
 
     fn estimates(&self) -> Vec<crate::config::EstimatorVector> {
-        let mut ests: Vec<EstimatorVector> = Vec::new();
-        for i in self.filters.iter() {
-            ests.push(i.estimate());
-        }
-        ests
+        self.filters
+            .iter()
+            .zip(&self.fused)
+            .map(|(filter, fused)| match fused {
+                Some((x, _)) => *x,
+                None => filter.estimate(),
+            })
+            .collect()
     }
 
     fn covariance(&self) -> Vec<crate::config::EstimatorMatrix> {
-        let mut covs: Vec<EstimatorMatrix> = Vec::new();
-        for i in self.filters.iter() {
-            covs.push(i.covariance());
-        }
-        covs
+        self.filters
+            .iter()
+            .zip(&self.fused)
+            .map(|(filter, fused)| match fused {
+                Some((_, p)) => *p,
+                None => filter.covariance(),
+            })
+            .collect()
     }
 
     fn predict(&mut self, dt: f64, ephemeris: &StepEphemeris) {
+        self.clear_fused();
         for filter in self.filters.iter_mut() {
             filter.predict(dt, ephemeris);
         }
@@ -59,11 +85,13 @@ where
     ) -> Vec<f64> {
         let measurements: Vec<&SVector<f64, M>> = y.iter().collect();
         let mut nis_vector: Vec<f64> = Vec::new();
+        self.clear_fused();
         for (i, filter) in self.filters.iter_mut().enumerate() {
             nis_vector.push(filter.update::<M, Meas>(model, measurements[i]));
         }
         nis_vector
     }
+
     fn fuse(&mut self, neighbors: &[Vec<bool>]) {
         let crafts = self.filters.len();
 
@@ -84,8 +112,16 @@ where
                 .filter(|&j| j != i && neighbors[i][j])
                 .map(|j| snapshot[j])
                 .collect();
+            let (x, p) = self.filters[i].fuse_gravity(&packets);
 
-            self.filters[i].apply_gravity_fusion(&packets);
+
+            match self.mode {
+                LoopMode::Closed => {
+                    self.filters[i].set_estimate(x);
+                    self.filters[i].set_covariance(p);
+                }
+                LoopMode::Open => self.fused[i] = Some((x, p)),
+            }
         }
     }
 }
