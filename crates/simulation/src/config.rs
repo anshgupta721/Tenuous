@@ -31,7 +31,7 @@ pub fn fix_bennu_parent(mut almanac: Almanac) -> Almanac {
 
 pub const REF_RADIUS_SHM: f64 = 290.0;
 
-pub const SHM_DEGREE: usize = 10;
+pub const SHM_DEGREE: usize = 20;
 
 pub const SC_MASS: f64 = 1500.0; // kg
 pub const SC_CS_AREA: f64 = 20.0; // m^2 changed

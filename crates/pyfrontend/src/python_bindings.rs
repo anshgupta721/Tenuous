@@ -245,7 +245,7 @@ pub fn pysim_runner<'py>(
     });
 
     // Must match the order of the Vec returned by `run`
-    const NAV_NAMES: [&str; 3] = ["independent", "centralized", "covariance_intersection"];
+    const NAV_NAMES: [&str; 4] = ["independent", "centralized", "open_ci"];
     if histories.len() != NAV_NAMES.len() {
         return Err(PyValueError::new_err(format!(
             "expected {} histories, got {}",
