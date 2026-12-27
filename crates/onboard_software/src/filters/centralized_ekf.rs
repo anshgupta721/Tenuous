@@ -145,7 +145,8 @@ impl CentralizedEKF {
                 .copy_from(&local_qd);
         }
 
-        self.px = &phi * &self.px * &phi.transpose() + discrete_process_noise;
+        let p = &phi * &self.px * &phi.transpose() + discrete_process_noise;
+        self.px = (&p + &p.transpose()) * 0.5;
     }
 
     pub fn local_correct(
@@ -172,7 +173,8 @@ impl CentralizedEKF {
         let n = self.px.nrows();
         let i_n = DMatrix::<f64>::identity(n, n);
         let ikh = i_n - &kalman_gain * h;
-        self.px = &ikh * &self.px * &ikh.transpose() + &kalman_gain * r * &kalman_gain.transpose();
+        let p = &ikh * &self.px * &ikh.transpose() + &kalman_gain * r * &kalman_gain.transpose();
+        self.px = (&p + &p.transpose()) * 0.5;
         mahalanobis_distance
     }
 }
