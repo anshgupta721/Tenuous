@@ -67,9 +67,9 @@ impl GravityFusion for SplitCIFilter {
     fn fuse_gravity(&self, gravity_msg: &[Self::Packet]) -> (EstimatorVector, EstimatorMatrix) {
         // Received packet is mean, p_i, p_c
         if gravity_msg.is_empty() {
-            return(self.estimate(), self.covariance());
+            return (self.estimate(), self.covariance());
         }
-        
+
         let own: (_, _, _) = self.gravity_packet();
         let own_pi = own.1;
         let own_pc = own.2;

@@ -1,4 +1,6 @@
-use crate::config::{EstimatorVector, EstimatorMatrix, GRAV_STATES, GravityMatrix, GravityVector, SC_STATES};
+use crate::config::{
+    EstimatorMatrix, EstimatorVector, GRAV_STATES, GravityMatrix, GravityVector, SC_STATES,
+};
 use crate::filters::filter::Filter;
 use crate::filters::gravity_fusion::GravityFusion;
 use crate::propagator::StepEphemeris;
@@ -54,7 +56,10 @@ impl<F: Filter> GravityFusion for CIFilter<F> {
     fn gravity_packet(&self) -> Self::Packet {
         (
             self.gravity_estimate(),
-            self.gravity_covariance().cholesky().expect("covariance is not positive definite").inverse(),
+            self.gravity_covariance()
+                .cholesky()
+                .expect("covariance is not positive definite")
+                .inverse(),
         )
     }
 
@@ -62,7 +67,6 @@ impl<F: Filter> GravityFusion for CIFilter<F> {
     /// The decision to not update P_ss is made
     /// P_sg: an approximation, with no guarantee for the joint covariance
     fn fuse_gravity(&self, gravity_msg: &[Self::Packet]) -> (EstimatorVector, EstimatorMatrix) {
-        
         let own_info = self
             .gravity_covariance()
             .cholesky()
@@ -79,13 +83,16 @@ impl<F: Filter> GravityFusion for CIFilter<F> {
 
         let mut info_sum = own_w_info;
         let mut info_mean_sum = GravityVector::zeros();
-        
+
         for ((mean, info), w) in gravity_msg.iter().zip(&weights[1..]) {
             let w_info = *w * info;
             info_sum += w_info;
             info_mean_sum += w_info * mean;
         }
-        let fused_p_gravity = info_sum.cholesky().expect("Information sum is not positive definite").inverse();
+        let fused_p_gravity = info_sum
+            .cholesky()
+            .expect("Information sum is not positive definite")
+            .inverse();
         let a = fused_p_gravity * weights[0] * own_info;
         let b = fused_p_gravity * info_mean_sum;
 
@@ -96,19 +103,22 @@ impl<F: Filter> GravityFusion for CIFilter<F> {
             .fixed_rows_mut::<GRAV_STATES>(SC_STATES)
             .copy_from(&m_fused);
 
-
         let covariance = self.filter.covariance();
         let p_sg_star_upper = covariance.fixed_view::<SC_STATES, GRAV_STATES>(0, SC_STATES);
         let p_sg_star_lower = covariance.fixed_view::<GRAV_STATES, SC_STATES>(SC_STATES, 0);
         let p_sg_dagger_upper = p_sg_star_upper * a.transpose();
-        let p_sg_dagger_lower = a * p_sg_star_lower; 
+        let p_sg_dagger_lower = a * p_sg_star_lower;
 
         let mut p_final = covariance;
         p_final
             .fixed_view_mut::<GRAV_STATES, GRAV_STATES>(SC_STATES, SC_STATES)
             .copy_from(&fused_p_gravity);
-        p_final.fixed_view_mut::<SC_STATES, GRAV_STATES>(0, SC_STATES).copy_from(&p_sg_dagger_upper);
-        p_final.fixed_view_mut::<GRAV_STATES, SC_STATES>(SC_STATES, 0).copy_from(&p_sg_dagger_lower);
+        p_final
+            .fixed_view_mut::<SC_STATES, GRAV_STATES>(0, SC_STATES)
+            .copy_from(&p_sg_dagger_upper);
+        p_final
+            .fixed_view_mut::<GRAV_STATES, SC_STATES>(SC_STATES, 0)
+            .copy_from(&p_sg_dagger_lower);
         let p_final = (p_final + p_final.transpose()) * 0.5;
         (x_final, p_final)
     }

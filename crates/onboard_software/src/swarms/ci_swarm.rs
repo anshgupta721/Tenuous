@@ -8,7 +8,7 @@ use crate::swarms::swarm_navigation::SwarmNavigation;
 
 pub enum LoopMode {
     Open,
-    Closed
+    Closed,
 }
 
 pub struct CovarianceIntersectionSwarm<F: Filter> {
@@ -46,7 +46,11 @@ where
             ));
         }
         let fused = vec![None; filters.len()];
-        Self { filters, mode: LoopMode::Closed, fused}
+        Self {
+            filters,
+            mode: LoopMode::Closed,
+            fused,
+        }
     }
 
     fn estimates(&self) -> Vec<crate::config::EstimatorVector> {
@@ -113,7 +117,6 @@ where
                 .map(|j| snapshot[j])
                 .collect();
             let (x, p) = self.filters[i].fuse_gravity(&packets);
-
 
             match self.mode {
                 LoopMode::Closed => {

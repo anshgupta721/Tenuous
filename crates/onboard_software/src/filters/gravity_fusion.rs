@@ -1,4 +1,4 @@
-use crate::{config::{EstimatorMatrix, EstimatorVector, GravityMatrix, GravityVector}};
+use crate::config::{EstimatorMatrix, EstimatorVector, GravityMatrix, GravityVector};
 use crate::filters::filter::Filter;
 
 pub trait GravityFusion: Filter {
@@ -14,6 +14,5 @@ pub trait GravityFusion: Filter {
         let (x, p) = self.fuse_gravity(gravity_msg);
         self.set_estimate(x);
         self.set_covariance(p);
-
     }
 }

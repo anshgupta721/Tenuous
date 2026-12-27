@@ -6,7 +6,9 @@ use dynamics::gravity::spherical_harmonics::HarmonicCoeffs;
 use dynamics::integrators::rk4::rk4;
 
 use crate::config::{
-    AugmentedVector, EST_STATES, EstimatorMatrix, EstimatorVector, REF_RADIUS_SHM, SC_CS_AREA, SC_MASS, SC_REFLECTIVITY, SC_STATES, SHM_DEGREE, SHM_PARAMS, STM_LENGTH, SUN_MU, GRAV_STATES, StmTop
+    AugmentedVector, EST_STATES, EstimatorMatrix, EstimatorVector, GRAV_STATES, REF_RADIUS_SHM,
+    SC_CS_AREA, SC_MASS, SC_REFLECTIVITY, SC_STATES, SHM_DEGREE, SHM_PARAMS, STM_LENGTH, SUN_MU,
+    StmTop,
 };
 
 fn point_mass_acceleration(mu: f64, pos_body_fixed: SVector<f64, 3>) -> SVector<f64, 3> {
@@ -15,10 +17,7 @@ fn point_mass_acceleration(mu: f64, pos_body_fixed: SVector<f64, 3>) -> SVector<
     pos_body_fixed * common
 }
 
-fn stack_state_and_stm(
-    x: &EstimatorVector,
-    top: &StmTop,
-) -> AugmentedVector {
+fn stack_state_and_stm(x: &EstimatorVector, top: &StmTop) -> AugmentedVector {
     let mut vec = AugmentedVector::zeros();
     vec.fixed_rows_mut::<EST_STATES>(0).copy_from(x);
     vec.fixed_rows_mut::<STM_LENGTH>(EST_STATES)
@@ -28,9 +27,7 @@ fn stack_state_and_stm(
 
 fn split_state_and_stm(vec: AugmentedVector) -> (EstimatorVector, StmTop) {
     let x = vec.fixed_rows::<EST_STATES>(0).into_owned();
-    let top = StmTop::from_column_slice(
-        vec.fixed_rows::<STM_LENGTH>(EST_STATES).as_slice(),
-    );
+    let top = StmTop::from_column_slice(vec.fixed_rows::<STM_LENGTH>(EST_STATES).as_slice());
     (x, top)
 }
 

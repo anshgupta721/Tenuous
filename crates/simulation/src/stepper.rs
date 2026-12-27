@@ -53,9 +53,7 @@ impl<N: SwarmNavigation> NavRun<N> {
 
         // Add the predict step covariance matrix to full covariance history
         if full_covariance_flag {
-            self.history
-                .cov_full
-                .extend(self.nav.covariance());
+            self.history.cov_full.extend(self.nav.covariance());
         }
 
         // Correct step using linear measurement
@@ -146,13 +144,14 @@ pub fn run(
         //     &neighbors,
         //     full_covariance_flag,
         // );
-        let open_ci_nis = open_ci.step( world,
+        let open_ci_nis = open_ci.step(
+            world,
             &models,
             &meas,
             ephemeris,
             &neighbors,
-            full_covariance_flag);
-
+            full_covariance_flag,
+        );
 
         // Extract data and send it out
         independent.record(world, ind_nis, full_covariance_flag);
@@ -165,7 +164,7 @@ pub fn run(
         independent.history,
         centralized.history,
         // covariance_intersection.history,
-        open_ci.history
+        open_ci.history,
     ]
 }
 
@@ -225,8 +224,12 @@ pub fn sim_stepper(
     // );
 
     let open_ci = NavRun::new(
-        CovarianceIntersectionSwarm::<CIFilter<BaseEKF>>::new(est_x_0.clone(), p_0.clone(), q.clone())
-            .with_mode(LoopMode::Open),
+        CovarianceIntersectionSwarm::<CIFilter<BaseEKF>>::new(
+            est_x_0.clone(),
+            p_0.clone(),
+            q.clone(),
+        )
+        .with_mode(LoopMode::Open),
         &world,
         n,
         full_covariance_flag,
