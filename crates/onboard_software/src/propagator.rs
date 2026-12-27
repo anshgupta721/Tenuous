@@ -7,9 +7,7 @@ use dynamics::gravity::spherical_harmonics::HarmonicCoeffs;
 use dynamics::integrators::rk4::rk4;
 
 use crate::config::{
-    AugmentedVector, EST_MAT_LENGTH, EST_STATES, EstimatorMatrix, EstimatorVector, FIXED_FRAME,
-    INER_FRAME, REF_RADIUS_SHM, SC_CS_AREA, SC_MASS, SC_REFLECTIVITY, SC_STATES, SHM_DEGREE,
-    SHM_PARAMS, SUN_FRAME, SUN_MU,
+    AugmentedVector, EST_MAT_LENGTH, EST_STATES, EstimatorMatrix, EstimatorVector, FIXED_FRAME, INER_FRAME, REF_RADIUS_SHM, SC_CS_AREA, SC_MASS, SC_REFLECTIVITY, SC_STATES, SHM_DEGREE, SHM_PARAMS, STM_LENGTH, SUN_MU, GRAV_STATES, StmTop
 };
 
 fn point_mass_acceleration(mu: f64, pos_body_fixed: SVector<f64, 3>) -> SVector<f64, 3> {
@@ -20,35 +18,31 @@ fn point_mass_acceleration(mu: f64, pos_body_fixed: SVector<f64, 3>) -> SVector<
 
 fn stack_state_and_stm(
     x: &EstimatorVector,
-    phi: &SMatrix<f64, EST_STATES, EST_STATES>,
+    top: &StmTop,
 ) -> AugmentedVector {
     let mut vec = AugmentedVector::zeros();
     vec.fixed_rows_mut::<EST_STATES>(0).copy_from(x);
-    vec.fixed_rows_mut::<EST_MAT_LENGTH>(EST_STATES)
-        .copy_from_slice(phi.as_slice());
+    vec.fixed_rows_mut::<STM_LENGTH>(EST_STATES)
+        .copy_from_slice(top.as_slice());
     vec
 }
 
-fn split_state_and_stm(vec: AugmentedVector) -> (EstimatorVector, EstimatorMatrix) {
+fn split_state_and_stm(vec: AugmentedVector) -> (EstimatorVector, StmTop) {
     let x = vec.fixed_rows::<EST_STATES>(0).into_owned();
-    let phi = SMatrix::<f64, EST_STATES, EST_STATES>::from_column_slice(
-        vec.fixed_rows::<EST_MAT_LENGTH>(EST_STATES).as_slice(),
+    let top = StmTop::from_column_slice(
+        vec.fixed_rows::<STM_LENGTH>(EST_STATES).as_slice(),
     );
-    (x, phi)
+    (x, top)
 }
 
 pub struct GravityDynamics {
     gravity: SphericalHarmonics,
-    inertial_frame: Frame,
-    body_fixed_frame: Frame,
 }
 
 impl GravityDynamics {
     pub fn new() -> Self {
         Self {
             gravity: SphericalHarmonics::new(REF_RADIUS_SHM, SHM_DEGREE),
-            inertial_frame: INER_FRAME,
-            body_fixed_frame: FIXED_FRAME,
         }
     }
 
@@ -127,9 +121,14 @@ impl GravityDynamics {
         sun_pos: &Vector3<f64>,
         coeffs: &HarmonicCoeffs,
     ) -> AugmentedVector {
-        let (x, phi) = split_state_and_stm(vec);
+        let (x, top) = split_state_and_stm(vec);
         let (x_dot, jac) = self.dynamics_and_jacobian(&x, dcm_i2b, sun_pos, coeffs);
-        stack_state_and_stm(&x_dot, &(jac * phi))
+
+        let mut top_dot: StmTop = jac.fixed_view::<SC_STATES, SC_STATES>(0, 0) * top;
+        let mut grav_cols = top_dot.fixed_columns_mut::<GRAV_STATES>(SC_STATES);
+        grav_cols += jac.fixed_view::<SC_STATES, GRAV_STATES>(0, SC_STATES);
+
+        stack_state_and_stm(&x_dot, &top_dot)
     }
 
     pub fn propagate(
@@ -139,12 +138,15 @@ impl GravityDynamics {
     ) -> (EstimatorVector, EstimatorMatrix) {
         let coeffs = HarmonicCoeffs::from_parameters(SHM_DEGREE, &x0.as_slice()[SC_STATES + 1..]);
 
-        let vec0 = stack_state_and_stm(x0, &EstimatorMatrix::identity());
+        let vec0 = stack_state_and_stm(x0, &StmTop::identity());
         let f = |t: f64, vec: AugmentedVector| {
             let k = ephemeris.stage(t);
             self.augmented_dynamics(vec, &ephemeris.r_i2b[k], &ephemeris.sun_pos[k], &coeffs)
         };
-        split_state_and_stm(rk4(&f, 0.0, ephemeris.dt, vec0))
+        let (x, top) = split_state_and_stm(rk4(&f, 0.0, ephemeris.dt, vec0));
+        let mut phi = EstimatorMatrix::identity();
+        phi.fixed_rows_mut::<SC_STATES>(0).copy_from(&top);
+        (x, phi)
     }
 }
 

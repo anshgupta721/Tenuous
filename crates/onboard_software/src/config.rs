@@ -25,9 +25,12 @@ pub const SC_REFLECTIVITY: f64 = 1.4;
 // pub const NU: usize = 3;
 
 pub const EST_MAT_LENGTH: usize = EST_STATES * EST_STATES;
-const AUG_LENGTH: usize = EST_MAT_LENGTH + EST_STATES;
+pub const STM_LENGTH: usize = SC_STATES * EST_STATES;
+const AUG_LENGTH: usize = EST_STATES + STM_LENGTH;
 pub type EstimatorVector = SVector<f64, EST_STATES>;
 pub type EstimatorMatrix = SMatrix<f64, EST_STATES, EST_STATES>;
 pub type AugmentedVector = SVector<f64, AUG_LENGTH>;
 pub type GravityVector = SVector<f64, GRAV_STATES>;
 pub type GravityMatrix = SMatrix<f64, GRAV_STATES, GRAV_STATES>;
+
+pub type StmTop = SMatrix<f64, SC_STATES, EST_STATES>;
