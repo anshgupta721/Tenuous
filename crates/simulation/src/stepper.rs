@@ -210,6 +210,7 @@ pub fn sim_stepper(
         n,
         full_covariance_flag,
     );
+    
     let centralized = NavRun::new(
         CentralizedSwarm::new(est_x_0.clone(), p_0.clone(), q.clone()),
         &world,
