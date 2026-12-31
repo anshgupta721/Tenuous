@@ -298,12 +298,12 @@ if __name__ == "__main__":
     q = np.repeat(Q0[None], CRAFTS, axis=0)
 
     dt = 300
-    save_every = 300
-    t_span = (0.0, 5000000)
+    save_every = 3600
+    t_span = (0.0, 1000000)
     seed = 42
 
-    n_runs = 500
-    runs_to_plot = 500
+    n_runs = 1
+    runs_to_plot = 1
 
     NAVS = (
         "independent",
