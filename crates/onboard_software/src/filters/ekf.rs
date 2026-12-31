@@ -1,7 +1,5 @@
 use nalgebra::{SMatrix, SVector};
 
-use estimation::analysis::statistics::squared_mahalanobis_distance;
-
 use crate::config::{EstimatorMatrix, EstimatorVector};
 use crate::filters::filter::Filter;
 use crate::measurements::MeasurementModel;
@@ -51,7 +49,8 @@ impl Filter for BaseEKF {
         let discrete_process_noise =
             noise_jacobian * self.process_noise * noise_jacobian.transpose() * dt; // Potentially upgrade to rk4
         self.mx = mx_next;
-        self.px = phi * self.px * phi.transpose() + discrete_process_noise;
+        let p = phi * self.px * phi.transpose() + discrete_process_noise;
+        self.px = (p + p.transpose()) * 0.5;
     }
 
     #[inline]
@@ -84,7 +83,8 @@ impl Filter for BaseEKF {
         let i_n = EstimatorMatrix::identity();
         // Joseph form update
         let ikh = i_n - kalman_gain * observation_jacobian;
-        self.px = ikh * self.px * ikh.transpose() + kalman_gain * r * kalman_gain.transpose();
+        let p = ikh * self.px * ikh.transpose() + kalman_gain * r * kalman_gain.transpose();
+        self.px = (p + p.transpose()) * 0.5;
         // Return the Normalized Innovation Squared (NIS)
         nis
     }

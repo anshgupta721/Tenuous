@@ -10,7 +10,7 @@ pub type SensorVector = SVector<f64, MEASUREMENTS>;
 pub type TruthState = SVector<f64, 6>;
 
 pub const POS_SIGMA: f64 = 2.0; // m
-pub const VEL_SIGMA: f64 = 0.0003; // k/s (3 mm/s)
+pub const VEL_SIGMA: f64 = 0.003; // k/s (3 mm/s)
 
 pub struct SensorID {
     pub index: u8,
