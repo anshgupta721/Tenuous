@@ -148,7 +148,7 @@ impl GravityFusion for SplitCIFilter {
             .inverse();
         let m_fused = p_fused * info_mean_sum;
         let a = p_fused * own_info;
-        let b = p_fused * info_mean_sum;
+        // let b = p_fused * info_mean_sum;
 
         // let m_fused = a * own_estimate + b;
 
@@ -158,8 +158,8 @@ impl GravityFusion for SplitCIFilter {
             .copy_from(&m_fused);
         // self.mx = x_final;
 
-        let floor =
-            GravityMatrix::from_diagonal(&p_fused.diagonal().map(|v| v * self.p_i_floor_frac));
+        // let floor =
+        //     GravityMatrix::from_diagonal(&p_fused.diagonal().map(|v| v * self.p_i_floor_frac));
         let mut p = self.covariance();
         let p_sg = p.fixed_view::<SC_STATES, GRAV_STATES>(0, SC_STATES) * a.transpose();
         p.fixed_view_mut::<SC_STATES, GRAV_STATES>(0, SC_STATES)
