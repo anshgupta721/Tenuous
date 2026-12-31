@@ -186,17 +186,7 @@ def plot_nav(
             (12, 8),
         )
 
-    nees = {
-        "spacecraft": np.asarray([d[nav]["nees_sc"] for d in dicts]),
-        "gravity": np.asarray([d[nav]["nees_grav_par"] for d in dicts]),
-        "full": np.asarray([d[nav]["nees_full"] for d in dicts]),
-    }
-    dims = {
-        "spacecraft": craft_states,
-        "gravity": est_grav_states,
-        "full": craft_states + est_grav_states,
-    }
-    plot_chi2(t, nees, dims, f"NEES [{nav}]")
+    
 
     if save_dir:
         os.makedirs(save_dir, exist_ok=True)
@@ -342,6 +332,9 @@ if __name__ == "__main__":
             bad = np.where(np.isnan(a).any(axis=1))[0]
             # print(f"{nav:26s} {key:14s} first NaN:", bad[0] if len(bad) else None, "of", a.shape[0])
 
+    
+
+
     # Communication graph check (graph is shared, so read it from the first navigator)
     g = np.asarray(dicts[0][NAVS[0]]["graph"]).astype(bool)  # (T-1, n_craft, n_craft)
 
@@ -392,6 +385,23 @@ if __name__ == "__main__":
             gravity_state_names(EST_GRAV_STATES, estimated_degree),
             save_dir="plots",
         )
+
+    nees = {
+        nav: {
+            "spacecraft": stack(nav, "nees_sc"),
+            "gravity": stack(nav, "nees_grav_par"),
+            "full": stack(nav, "nees_full"),
+        }
+        for nav in NAVS
+    }
+    dims = {
+        "spacecraft": CRAFT_STATES,
+        "gravity": EST_GRAV_STATES,
+        "full": CRAFT_STATES + EST_GRAV_STATES,
+    }
+    fig, _ = plot_chi2(t, nees, dims, "NEES")
+    fig.savefig("plots/nees.png", dpi=200)
+    plt.close(fig)
 
     final_errors = {
         nav: e[:, -1] for nav, e in errors_t.items()
