@@ -17,14 +17,31 @@ fn choose_split_weights(covariances: &[(GravityMatrix, GravityMatrix)]) -> Vec<f
     let mut w = vec![1.0 / n_craft as f64; n_craft];
 
     for _ in 0..100 {
-        let infos: Vec<GravityMatrix> = covariances.iter().zip(&w)
-            .map(|((p_i, p_c), &wi)| (p_i + p_c / wi).cholesky().expect("Not positive definite").inverse()).collect();
+        let infos: Vec<GravityMatrix> = covariances
+            .iter()
+            .zip(&w)
+            .map(|((p_i, p_c), &wi)| {
+                (p_i + p_c / wi)
+                    .cholesky()
+                    .expect("Not positive definite")
+                    .inverse()
+            })
+            .collect();
 
+        let p = (infos
+            .iter()
+            .fold(GravityMatrix::zeros(), |sum, info| sum + info))
+        .cholesky()
+        .expect("Not positive definite")
+        .inverse();
 
-        let p = (infos.iter().fold(GravityMatrix::zeros(), |sum, info| sum + info)).cholesky().expect("Not positive definite").inverse();
-
-        let s: Vec<f64> = (0..n_craft).map(|(i)| p.component_mul(&(infos[i] * covariances[i].1 * infos[i])).sum() / w[i]).collect();
-
+        let s: Vec<f64> = (0..n_craft)
+            .map(|(i)| {
+                p.component_mul(&(infos[i] * covariances[i].1 * infos[i]))
+                    .sum()
+                    / w[i]
+            })
+            .collect();
 
         let total: f64 = s.iter().sum();
         for i in 0..n_craft {
@@ -102,16 +119,22 @@ impl GravityFusion for SplitCIFilter {
         let covariances: Vec<(GravityMatrix, GravityMatrix)> =
             packets.iter().map(|(_, pi, pc)| (*pi, *pc)).collect();
         let weights = choose_split_weights(&covariances);
-        println!("split CI weights: {:?}, sum = {:.12}", weights, weights.iter().sum::<f64>());
-        
+        println!(
+            "split CI weights: {:?}, sum = {:.12}",
+            weights,
+            weights.iter().sum::<f64>()
+        );
+
         let mut info_sum = GravityMatrix::zeros();
         let mut info_mean_sum = GravityVector::zeros();
         let mut own_info = GravityMatrix::zeros();
 
         for (i, ((mean, p_indep, p_corr), &w)) in packets.iter().zip(&weights).enumerate() {
-            
             let p_inflated = (1.0 / w) * p_corr + p_indep;
-            let info_inflated = p_inflated.cholesky().expect("Info is not positive definite").inverse();
+            let info_inflated = p_inflated
+                .cholesky()
+                .expect("Info is not positive definite")
+                .inverse();
             if i == 0 {
                 own_info = info_inflated;
             }
@@ -119,9 +142,10 @@ impl GravityFusion for SplitCIFilter {
             info_mean_sum += info_inflated * mean;
         }
 
-
-
-        let p_fused = info_sum.cholesky().expect("Info is not positive definite").inverse();
+        let p_fused = info_sum
+            .cholesky()
+            .expect("Info is not positive definite")
+            .inverse();
         let m_fused = p_fused * info_mean_sum;
         let a = p_fused * own_info;
         let b = p_fused * info_mean_sum;
@@ -138,9 +162,12 @@ impl GravityFusion for SplitCIFilter {
             GravityMatrix::from_diagonal(&p_fused.diagonal().map(|v| v * self.p_i_floor_frac));
         let mut p = self.covariance();
         let p_sg = p.fixed_view::<SC_STATES, GRAV_STATES>(0, SC_STATES) * a.transpose();
-        p.fixed_view_mut::<SC_STATES, GRAV_STATES>(0, SC_STATES).copy_from(&p_sg);
-        p.fixed_view_mut::<GRAV_STATES, SC_STATES>(SC_STATES, 0).copy_from(&p_sg.transpose());
-        p.fixed_view_mut::<GRAV_STATES, GRAV_STATES>(SC_STATES, SC_STATES).copy_from(&p_fused);
+        p.fixed_view_mut::<SC_STATES, GRAV_STATES>(0, SC_STATES)
+            .copy_from(&p_sg);
+        p.fixed_view_mut::<GRAV_STATES, SC_STATES>(SC_STATES, 0)
+            .copy_from(&p_sg.transpose());
+        p.fixed_view_mut::<GRAV_STATES, GRAV_STATES>(SC_STATES, SC_STATES)
+            .copy_from(&p_fused);
 
         (x_final, (p + p.transpose()) * 0.5)
     }
@@ -153,8 +180,12 @@ impl Filter for SplitCIFilter {
         process_noise: crate::config::EstimatorMatrix,
     ) -> Self {
         let mut p_correlated = EstimatorMatrix::zeros();
-        p_correlated.fixed_view_mut::<GRAV_STATES, GRAV_STATES>(SC_STATES, SC_STATES)
-        .copy_from(&initial_state_covariance.fixed_view::<GRAV_STATES, GRAV_STATES>(SC_STATES, SC_STATES));
+        p_correlated
+            .fixed_view_mut::<GRAV_STATES, GRAV_STATES>(SC_STATES, SC_STATES)
+            .copy_from(
+                &initial_state_covariance
+                    .fixed_view::<GRAV_STATES, GRAV_STATES>(SC_STATES, SC_STATES),
+            );
 
         Self {
             mx: initial_state_guess,
@@ -217,8 +248,8 @@ impl Filter for SplitCIFilter {
         let i_n = EstimatorMatrix::identity();
         // Joseph form update
         let ikh = i_n - kalman_gain * observation_jacobian;
-        self.p_independent =
-            (ikh) * self.p_independent * (ikh).transpose() + kalman_gain * r * kalman_gain.transpose();
+        self.p_independent = (ikh) * self.p_independent * (ikh).transpose()
+            + kalman_gain * r * kalman_gain.transpose();
         self.p_correlated = ikh * self.p_correlated * ikh.transpose();
         // Return the Normalized Innovation Squared (NIS)
         squared_mahalanobis_distance(innov, pzz).unwrap_or(f64::NAN)

@@ -157,7 +157,14 @@ pub fn run(
             &neighbors,
             full_covariance_flag,
         );
-        let open_sci_nis = open_sci.step(world, &models, &meas, ephemeris, neighbors, full_covariance_flag);
+        let open_sci_nis = open_sci.step(
+            world,
+            &models,
+            &meas,
+            ephemeris,
+            neighbors,
+            full_covariance_flag,
+        );
 
         // Extract data and send it out
         independent.record(world, ind_nis, full_covariance_flag);
@@ -244,12 +251,13 @@ pub fn sim_stepper(
         full_covariance_flag,
     );
 
-    let open_sci = NavRun::new(CovarianceIntersectionSwarm::<SplitCIFilter>::new(est_x_0.clone(),
-            p_0.clone(),
-            q.clone(),
-        ).with_mode(LoopMode::Open),
-        &world, n, full_covariance_flag);
-
+    let open_sci = NavRun::new(
+        CovarianceIntersectionSwarm::<SplitCIFilter>::new(est_x_0.clone(), p_0.clone(), q.clone())
+            .with_mode(LoopMode::Open),
+        &world,
+        n,
+        full_covariance_flag,
+    );
 
     run(
         &mut world,
