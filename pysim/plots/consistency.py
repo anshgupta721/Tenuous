@@ -3,62 +3,72 @@ import matplotlib.pyplot as plt
 from scipy.stats import chi2
 
 
-def plot_chi2(t, data, dims, title):
-    """Plot the run-averaged chi-square statistic, ignoring non-finite values.
+def plot_chi2(t, data, dims, title, craft_reduce="mean"):
+    """ANEES and tightness ratio per architecture, one column per NEES block.
 
     Parameters
     ----------
-    t : (T,) array of times in seconds.
-    data : {name: (N_runs, T, n_craft) array}
-    dims : {name: expected value (degrees of freedom)}
-    title : prefix for the subplot titles.
+    t : (T,) times in seconds.
+    data : {nav: {block: (N_runs, T, n_craft) NEES array}}
+        Use the same block keys as `dims`, e.g. "spacecraft", "gravity".
+    dims : {block: degrees of freedom for that block}
+    title : figure suptitle prefix.
+    craft_reduce : "mean" averages NEES over crafts before the run average;
+        "none" keeps each craft as its own line (for the appendix).
 
     Returns
     -------
-    fig : the matplotlib figure.
-    counts : {name: (T, n_craft) int array of valid runs}
+    fig : matplotlib figure.
+    counts : {nav: {block: (T,) valid runs per step}}
     """
+    blocks = list(dims.keys())
+    navs = list(data.keys())
     fig, axes = plt.subplots(
-        2, len(data), figsize=(5 * len(data), 5.5), squeeze=False,
-        sharex=True, height_ratios=[3, 1],
+        2, len(blocks), figsize=(5.5 * len(blocks), 6.5), squeeze=False,
+        sharex=True, height_ratios=[3, 2],
     )
-    counts = {}
+    counts = {nav: {} for nav in navs}
 
-    for (ax, ax_n), (name, arr) in zip(axes.T, data.items()):
-        d = dims[name]
-        n_runs, _, n_craft = arr.shape
+    for col, block in enumerate(blocks):
+        ax_a, ax_t = axes[0, col], axes[1, col]
+        d = dims[block]
 
-        valid = np.isfinite(arr)  # excludes inf as well as NaN
-        n = valid.sum(axis=0)     # (T, n_craft)
-        counts[name] = n
-        n_safe = np.where(n > 0, n, np.nan)  # leaves a gap if no runs are valid
+        for nav in navs:
+            arr = np.asarray(data[nav][block], dtype=float)   # (runs, T, craft)
+            if craft_reduce == "mean":
+                arr = arr.mean(axis=2, keepdims=True)         # one NEES per run and step
+            n_runs = arr.shape[0]
 
-        mean = np.where(valid, arr, 0.0).sum(axis=0) / n_safe
-        lower = chi2.ppf(0.025, n_safe * d) / n_safe
-        upper = chi2.ppf(0.975, n_safe * d) / n_safe
+            valid = np.isfinite(arr)
+            n = valid.sum(axis=0)                             # (T, craft)
+            n_safe = np.where(n > 0, n, np.nan)
+            anees = np.where(valid, arr, 0.0).sum(axis=0) / n_safe
 
-        complete = valid.all(axis=1).sum(axis=0)  # runs valid at every time step
+            # Pointwise 95% bounds on the average of n chi-square(d) values
+            lo = chi2.ppf(0.025, n_safe * d) / n_safe
+            hi = chi2.ppf(0.975, n_safe * d) / n_safe
+            tight = np.sqrt(anees / d)
 
-        for i in range(n_craft):
-            (line,) = ax.plot(t, mean[:, i], label=f"craft {i}")
-            color = line.get_color()
-            ax.fill_between(t, lower[:, i], upper[:, i], color=color, alpha=0.15, lw=0)
-            ax_n.plot(t, n[:, i], color=color)
+            counts[nav][block] = n[:, 0] if craft_reduce == "mean" else n
 
-            # print(
-            #     f"{name}, craft {i}: valid runs per step "
-            #     f"min {n[:, i].min()}, final {n[-1, i]}, of {n_runs}; "
-            #     f"{complete[i]} valid at all steps"
-            # )
+            for c in range(anees.shape[1]):
+                label = nav if craft_reduce == "mean" else f"{nav} craft {c}"
+                (line,) = ax_a.plot(t, anees[:, c], label=label)
+                color = line.get_color()
+                ax_a.fill_between(t, lo[:, c], hi[:, c], color=color, alpha=0.12, lw=0)
+                ax_t.plot(t, tight[:, c], color=color)
 
-        ax.axhline(d, color="k", lw=0.8)
-        ax.set_yscale("log")
-        ax.set_title(f"{title}: {name} (expected {d})")
-        ax.legend(fontsize="small")
+        ax_a.axhline(d, color="k", lw=0.8)
+        ax_a.set_yscale("log")
+        ax_a.set_title(f"{title}: {block} (expected {d})")
+        ax_a.set_ylabel("ANEES")
+        ax_a.grid(alpha=0.3)
+        ax_a.legend(fontsize="small")
 
-        ax_n.set_ylim(0, n_runs * 1.05)
-        ax_n.set_ylabel("Valid runs")
-        ax_n.set_xlabel("Time (s)")
+        ax_t.axhline(1.0, color="k", lw=0.8)
+        ax_t.set_ylabel("√(ANEES / d)")
+        ax_t.set_xlabel("Time (s)")
+        ax_t.grid(alpha=0.3)
 
     fig.tight_layout()
     return fig, counts

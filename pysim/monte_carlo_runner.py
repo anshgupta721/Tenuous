@@ -15,6 +15,8 @@ from plots.three_sigma import plot_run_overlay
 from plots.consistency import plot_chi2
 from plots.gravity_heatmap import plot_grav_error_heatmap
 from plots.compare_open_loop import compare_navs
+from plots.paired_difference_per_degree import plot_paired_diff_vs_degree
+from plots.comm_link import plot_comm_links
 
 from gravity_field import (
     load_gravity_field,
@@ -205,7 +207,7 @@ def plot_nav(
 
 
 if __name__ == "__main__":
-    epoch_0 = "2019-06-13T11:23:27.30 UTC"
+    epoch_0 = "2019-06-12T11:23:27.30 UTC"
     MEAN_COEFFS_STR = "pysim/data/chesley_coeffs.csv"
     COVAR_COEFFS_STR = "pysim/data/chesley_coeffs_covariance.csv"
     estimated_degree = 10
@@ -213,44 +215,45 @@ if __name__ == "__main__":
     sc_states = 6
     truth_x_0 = np.array(
         [
-            [
-                -3.1692472046834945,
-                412.3953141001931,
-                -729.7868654819404,
-                0.03910188314933706,
-                -0.060762273523674026,
-                -0.034505965508815344,
-            ],
-            [
-                444.65341544090427,
-                -1040.802573232927,
-                236.57079297436422,
-                -0.01718688207090233,
-                0.0012303859951472453,
-                0.060971641221451656,
-            ],
-            [
-                -521.4810255319568,
-                404.45742665375127,
-                1189.9418876146608,
-                -0.016119531620416738,
-                0.04867548280510919,
-                -0.028252894560242926,
-            ],
-            [
-                -5.229815643764868,
-                680.5248457454761,
-                -1204.2767632866742,
-                0.03014922274921362,
-                -0.0468503092860619,
-                -0.026605573862741035,
-            ],
+            # [
+            #     -3.1692472046834945,
+            #     412.3953141001931,
+            #     -729.7868654819404,
+            #     0.03910188314933706,
+            #     -0.060762273523674026,
+            #     -0.034505965508815344,
+            # ],
+            # [
+            #     444.65341544090427,
+            #     -1040.802573232927,
+            #     236.57079297436422,
+            #     -0.01718688207090233,
+            #     0.0012303859951472453,
+            #     0.060971641221451656,
+            # ],
+            # [
+            #     -521.4810255319568,
+            #     404.45742665375127,
+            #     1189.9418876146608,
+            #     -0.016119531620416738,
+            #     0.04867548280510919,
+            #     -0.028252894560242926,
+            # ],
+            # [
+            #     -5.229815643764868,
+            #     680.5248457454761,
+            #     -1204.2767632866742,
+            #     0.03014922274921362,
+            #     -0.0468503092860619,
+            #     -0.026605573862741035,
+            # ],
 
             # Set of four in same orbit (1000 m)
-            # [-3.4209612886970024,445.1493727254684,-787.7494100566926,0.03757613774821658,-0.058391345273586866,-0.03315955162932961],
-            # [484.64935844512627,-845.3657812808335,-261.83753660996996,-0.0029268259793253214,-0.028996223436029304,0.06289159422008152],
-            # [4.140587764997016,-538.7900916602265,953.4587777830907,-0.031045474679242686,0.048243037731148825,0.02739648303882037],
-            # [-483.2144040702087,658.643691792489,592.2664327317881,-0.003448632433992826,0.03890335109198759,-0.05726548799720074]
+
+            [-457.622607154033, 889.146528656299, 0, -0.0153536134977964, -0.00790214032406453, 0.067766307302959],
+            [-219.551397924479, -112.997891668483, 969.034911728099, 0.0320023498120189, -0.0621795728606202, 4.14948956643023e-18],
+            [457.622607154033, -889.146528656299, 1.18672550290985e-13, 0.0153536134977964, 0.00790214032406452, -0.067766307302959],
+            [219.551397924479, 112.997891668483, -969.034911728099, -0.0320023498120189, 0.0621795728606202, -1.24484686992907e-17],
         ]
     )
     truth_x_0 = np.atleast_2d(np.asarray(truth_x_0, dtype=np.float64))
@@ -281,7 +284,7 @@ if __name__ == "__main__":
     gravity_p_0 = truth_gravity_cov[:EST_GRAV_STATES, :EST_GRAV_STATES]
 
     sc_p_0 = np.diag(
-        [2**2, 2**2, 2**2, 0.00003**2, 0.00003**2, 0.00003**2]
+        [2**2, 2**2, 2**2, 0.003**2, 0.003**2, 0.003**2]
     )  # defined variances for SC states
     sc_p_0 = np.asarray(sc_p_0, dtype=np.float64)
     I = np.eye(3)
@@ -291,23 +294,24 @@ if __name__ == "__main__":
 
     p_0 = np.repeat(p_single[None], CRAFTS, axis=0)
     Q0 = np.zeros((N_STATES, N_STATES))
-    Q0[:3, :3] = 1e-8**2 * np.eye(3)
+    Q0[:3, :3] = 1e-9**2 * np.eye(3)
     q = np.repeat(Q0[None], CRAFTS, axis=0)
 
-    dt = 3600
-    save_every = 3600
+    dt = 300
+    save_every = 300
     t_span = (0.0, 5000000)
     seed = 42
 
-    n_runs = 50
-    runs_to_plot = 10
+    n_runs = 500
+    runs_to_plot = 500
 
     NAVS = (
         "independent",
         "centralized",
-        "open_ci"
+        "open_ci",
+        "open_sci"
     )  # match Rust NAV_NAMES
-    workers = 3
+    workers = 4
     print("starting sim")
     dicts, true_fields = run_monte_carlo(
         n_runs,
@@ -352,23 +356,9 @@ if __name__ == "__main__":
         print(f"link {label}: up {link.mean():.1%} of steps, {changes} changes")
 
     if n_pairs:  # a single craft has no links to plot
-        t_edges = dicts[0][NAVS[0]]["t"]  # T edges; graph[k] fills t[k] to t[k + 1]
-        fig_link, ax = plt.subplots(
-            figsize=(8, 1.5 + 0.3 * n_pairs), layout="constrained"
-        )
-        ax.pcolormesh(
-            t_edges,
-            np.arange(n_pairs + 1),
-            links.T.astype(float),
-            cmap="Greys",
-            vmin=0,
-            vmax=1,
-        )
-        ax.set_yticks(np.arange(n_pairs) + 0.5, labels)
-        ax.invert_yaxis()  # first pair on top
-        ax.set_xlabel("Time (s)")
-        ax.set_ylabel("Link (dark = up)")
-        fig_link.savefig("plots/comm_link.png", dpi=150)
+        t_edges = dicts[0][NAVS[0]]["t"]
+        fig_link = plot_comm_links(t_edges, links, labels, n_bins=20)
+        fig_link.savefig("plots/comm_link.png", dpi=200)
         plt.close(fig_link)
     plots = PlotConfig(length_unit="m")
     t = dicts[0][NAVS[0]]["t"]
@@ -414,10 +404,17 @@ if __name__ == "__main__":
         shared_navs=("centralized",),
         csv_dir="plots/heatmap_csvs",
     )
-    fig.savefig("plots/gravity_error_heatmap.png", dpi=200)
 
     fig = plot_grav_error_vs_degree(final_errors, prior_sigma, estimated_degree)
     fig.savefig("plots/rms_vs_degree.png", dpi=200)
+
+    fig = plot_paired_diff_vs_degree(
+        final_errors,
+        prior_sigma,
+        estimated_degree,
+        reference="centralized",
+        )
+    fig.savefig("plots/paired_diff_vs_degree.png", dpi=200)
 
     fig = plot_grav_error_vs_time(
         errors_t,
