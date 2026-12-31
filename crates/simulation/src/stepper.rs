@@ -46,9 +46,8 @@ impl<N: SwarmNavigation> NavRun<N> {
         ephemeris: &StepEphemeris,
         neighbors: &[Vec<bool>],
         full_covariance_flag: bool,
+        save: bool,
     ) -> Vec<f64> {
-        let n_craft = world.crafts.len();
-
         // Propagate every spacecraft forward
         self.nav.predict(ephemeris.dt, &ephemeris);
 
@@ -61,7 +60,9 @@ impl<N: SwarmNavigation> NavRun<N> {
         let nis = self.nav.correct(&meas_models.pos_vel, sensor_measurements);
 
         // Any future information fusion step here should be run based on the communication graph
-        self.nav.fuse(neighbors);
+        if (save) {
+            self.nav.fuse(neighbors);
+        }
 
         nis
     }
@@ -89,6 +90,7 @@ pub fn run(
 ) -> Vec<History> {
     let n = ((t_end - world.t) / dt).ceil() as usize + 1;
     let n_craft = world.crafts.len();
+    let save_steps = ((save_every / dt).round() as usize).max(1);
 
     independent.record(world, vec![f64::NAN; n_craft], full_covariance_flag);
     centralized.record(world, vec![f64::NAN; n_craft], full_covariance_flag);
@@ -97,7 +99,10 @@ pub fn run(
 
     // covariance_intersection.record(world, vec![f64::NAN; n_craft], full_covariance_flag);
 
-    for _ in 0..n {
+    for i in 0..n {
+        let k = i + 1;
+        let save = k % save_steps == 0 || k == n;
+
         // Update the ephemeris at each timestep
         let ephemeris = &world.update_ephemeris(dt);
 
@@ -115,10 +120,12 @@ pub fn run(
         let meas = sensors.measurements(&craft_states);
         let neighbors = comm_graph.get_graph();
 
-        independent.history.record_graph(&neighbors);
-        centralized.history.record_graph(&neighbors);
-        open_ci.history.record_graph(&neighbors);
-        open_sci.history.record_graph(&neighbors);
+        if save {
+            independent.history.record_graph(&neighbors);
+            centralized.history.record_graph(&neighbors);
+            open_ci.history.record_graph(&neighbors);
+            open_sci.history.record_graph(&neighbors);
+        }
         // covariance_intersection.history.record_graph(&neighbors);
 
         // Give the centralized swarm the current graph before it steps
@@ -132,6 +139,7 @@ pub fn run(
             ephemeris,
             &neighbors,
             full_covariance_flag,
+            save,
         );
         let cent_nis = centralized.step(
             world,
@@ -140,6 +148,7 @@ pub fn run(
             ephemeris,
             &neighbors,
             full_covariance_flag,
+            save,
         );
         // let ci_nis = covariance_intersection.step(
         //     world,
@@ -156,6 +165,7 @@ pub fn run(
             ephemeris,
             &neighbors,
             full_covariance_flag,
+            save,
         );
         let open_sci_nis = open_sci.step(
             world,
@@ -164,13 +174,16 @@ pub fn run(
             ephemeris,
             neighbors,
             full_covariance_flag,
+            save,
         );
 
         // Extract data and send it out
-        independent.record(world, ind_nis, full_covariance_flag);
-        centralized.record(world, cent_nis, full_covariance_flag);
-        open_ci.record(world, open_ci_nis, full_covariance_flag);
-        open_sci.record(world, open_sci_nis, full_covariance_flag);
+        if save {
+            independent.record(world, ind_nis, full_covariance_flag);
+            centralized.record(world, cent_nis, full_covariance_flag);
+            open_ci.record(world, open_ci_nis, full_covariance_flag);
+            open_sci.record(world, open_sci_nis, full_covariance_flag);
+        }
         // covariance_intersection.record(world, ci_nis, full_covariance_flag);
     }
     println!("Exited the simulation loop");

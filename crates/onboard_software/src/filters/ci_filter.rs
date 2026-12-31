@@ -78,11 +78,11 @@ impl<F: Filter> GravityFusion for CIFilter<F> {
         infos.extend(gravity_msg.iter().map(|(_, info)| *info));
 
         let weights = choose_weights(&infos);
-        println!(
-            "CI weights: {:?}, sum = {:.12}",
-            weights,
-            weights.iter().sum::<f64>()
-        );
+        // println!(
+        //     "CI weights: {:?}, sum = {:.12}",
+        //     weights,
+        //     weights.iter().sum::<f64>()
+        // );
         let own_w_info = weights[0] * own_info;
 
         let mut info_sum = own_w_info;

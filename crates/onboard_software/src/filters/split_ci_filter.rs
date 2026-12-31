@@ -119,11 +119,11 @@ impl GravityFusion for SplitCIFilter {
         let covariances: Vec<(GravityMatrix, GravityMatrix)> =
             packets.iter().map(|(_, pi, pc)| (*pi, *pc)).collect();
         let weights = choose_split_weights(&covariances);
-        println!(
-            "split CI weights: {:?}, sum = {:.12}",
-            weights,
-            weights.iter().sum::<f64>()
-        );
+        // println!(
+        //     "split CI weights: {:?}, sum = {:.12}",
+        //     weights,
+        //     weights.iter().sum::<f64>()
+        // );
 
         let mut info_sum = GravityMatrix::zeros();
         let mut info_mean_sum = GravityVector::zeros();
