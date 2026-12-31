@@ -1,6 +1,7 @@
-use crate::config::{EstimatorVector, GRAV_STATES, GravityMatrix, GravityVector, SC_STATES};
+use crate::config::{EstimatorVector, EstimatorMatrix, GRAV_STATES, GravityMatrix, GravityVector, SC_STATES};
 use crate::filters::filter::Filter;
 use crate::filters::gravity_fusion::GravityFusion;
+use crate::propagator::StepEphemeris;
 
 const CI_MAX_ITERS: usize = 100;
 
@@ -53,11 +54,13 @@ impl<F: Filter> GravityFusion for CIFilter<F> {
     fn gravity_packet(&self) -> Self::Packet {
         (
             self.gravity_estimate(),
-            self.gravity_covariance().try_inverse().unwrap(),
+            self.gravity_covariance().cholesky().expect("covariance is not positive definite").inverse(),
         )
     }
 
     /// Replace the gravity block and correct the rest of the state consistently.
+    /// The decision to not update P_ss is made
+    /// P_sg: an approximation, with no guarantee for the joint covariance
     fn apply_gravity_fusion(&mut self, gravity_msg: &[Self::Packet]) {
         let Some(own_info) = self.gravity_covariance().try_inverse() else {
             return;
@@ -72,25 +75,38 @@ impl<F: Filter> GravityFusion for CIFilter<F> {
         let own_w_info = weights[0] * own_info;
 
         let mut info_sum = own_w_info;
-        let mut info_mean_sum = own_w_info * self.gravity_estimate();
-
+        let mut info_mean_sum = GravityVector::zeros();
+        
         for ((mean, info), w) in gravity_msg.iter().zip(&weights[1..]) {
             let w_info = *w * info;
             info_sum += w_info;
             info_mean_sum += w_info * mean;
         }
-        let final_covariance = info_sum.try_inverse().unwrap();
-        let final_mean = final_covariance * info_mean_sum;
+        let fused_p_gravity = info_sum.try_inverse().unwrap();
+        let a = fused_p_gravity * weights[0] * own_info;
+        let b = fused_p_gravity * info_mean_sum;
+
+        let m_fused = a * self.gravity_estimate() + b;
 
         let mut x_final = self.filter.estimate();
         x_final
             .fixed_rows_mut::<GRAV_STATES>(SC_STATES)
-            .copy_from(&final_mean);
+            .copy_from(&m_fused);
 
-        let mut p_final = self.filter.covariance();
+
+        let covariance = self.filter.covariance();
+        let p_sg_star_upper = covariance.fixed_view::<SC_STATES, GRAV_STATES>(0, SC_STATES);
+        let p_sg_star_lower = covariance.fixed_view::<GRAV_STATES, SC_STATES>(SC_STATES, 0);
+        let p_sg_dagger_upper = p_sg_star_upper * a.transpose();
+        let p_sg_dagger_lower = a * p_sg_star_lower; 
+
+
+        let mut p_final = covariance;
         p_final
             .fixed_view_mut::<GRAV_STATES, GRAV_STATES>(SC_STATES, SC_STATES)
-            .copy_from(&final_covariance);
+            .copy_from(&fused_p_gravity);
+        p_final.fixed_view_mut::<SC_STATES, GRAV_STATES>(0, SC_STATES).copy_from(&p_sg_dagger_upper);
+        p_final.fixed_view_mut::<GRAV_STATES, SC_STATES>(SC_STATES, 0).copy_from(&p_sg_dagger_lower);
 
         self.filter.set_estimate(x_final);
         self.filter.set_covariance(p_final);
@@ -99,9 +115,9 @@ impl<F: Filter> GravityFusion for CIFilter<F> {
 
 impl<F: Filter> Filter for CIFilter<F> {
     fn new(
-        initial_state_guess: crate::config::EstimatorVector,
-        initial_state_covariance: crate::config::EstimatorMatrix,
-        process_noise: crate::config::EstimatorMatrix,
+        initial_state_guess: EstimatorVector,
+        initial_state_covariance: EstimatorMatrix,
+        process_noise: EstimatorMatrix,
     ) -> Self {
         Self {
             filter: F::new(initial_state_guess, initial_state_covariance, process_noise),
@@ -124,13 +140,8 @@ impl<F: Filter> Filter for CIFilter<F> {
         self.filter.set_covariance(p);
     }
 
-    fn predict(
-        &mut self,
-        epoch: anise::prelude::Epoch,
-        dt: f64,
-        almanac: &anise::prelude::Almanac,
-    ) {
-        self.filter.predict(epoch, dt, almanac);
+    fn predict(&mut self, dt: f64, ephemeris: &StepEphemeris) {
+        self.filter.predict(dt, ephemeris);
     }
 
     fn update<const M: usize, Meas: crate::measurements::MeasurementModel<M>>(

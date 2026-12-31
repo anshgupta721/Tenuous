@@ -1,10 +1,10 @@
-use anise::prelude::*;
 use nalgebra::{DMatrix, DVector, SMatrix, SVector};
 use std::collections::VecDeque;
 
 use crate::config::{EstimatorMatrix, EstimatorVector, GRAV_STATES, SC_STATES};
 use crate::filters::centralized_ekf::{CentralizedEKF, craft_index};
 use crate::measurements::MeasurementModel;
+use crate::propagator::StepEphemeris;
 use crate::swarms::swarm_navigation::SwarmNavigation;
 
 pub struct CentralizedSwarm {
@@ -78,8 +78,8 @@ impl SwarmNavigation for CentralizedSwarm {
         }
     }
 
-    fn predict(&mut self, epoch: Epoch, dt: f64, almanac: &Almanac) {
-        self.filter.predict(epoch, dt, almanac);
+    fn predict(&mut self, dt: f64, ephemeris: &StepEphemeris) {
+        self.filter.predict(dt, ephemeris);
     }
 
     fn correct<const M: usize, Meas: MeasurementModel<M>>(

@@ -19,7 +19,7 @@ def plot_grav_error_vs_degree(errors, prior_sigma, est_degree):
         lo, med, hi = np.nanpercentile(
             per_run, [5, 50, 95], axis=1
         )  # (degree, runs) -> over runs
-        ax.plot(degrees, med, marker="o", label=nav)
+        ax.plot(degrees, med, marker="o", linestyle="none", label=nav)
         ax.fill_between(degrees, lo, hi, alpha=0.2)
 
     ax.axhline(1, color="k", ls=":", lw=0.8)
