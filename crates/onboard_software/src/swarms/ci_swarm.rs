@@ -30,7 +30,8 @@ impl<F: Filter> CovarianceIntersectionSwarm<F> {
 
 impl<F> SwarmNavigation for CovarianceIntersectionSwarm<F>
 where
-    F: Filter + GravityFusion<Packet = (GravityVector, GravityMatrix)>,
+    F: Filter + GravityFusion,
+    F::Packet: Clone,
 {
     fn new(
         initial_estimates: Vec<crate::config::EstimatorVector>,
@@ -99,22 +100,17 @@ where
     fn fuse(&mut self, neighbors: &[Vec<bool>]) {
         let crafts = self.filters.len();
 
-        let snapshot: Vec<(GravityVector, GravityMatrix)> = self
+        let snapshot: Vec<F::Packet> = self
             .filters
             .iter()
-            .map(|filter| {
-                (
-                    filter.gravity_estimate(),
-                    filter.gravity_covariance().try_inverse().unwrap(),
-                )
-            })
+            .map(|filter| filter.gravity_packet())
             .collect();
 
         for i in 0..crafts {
             // If the craft is visible, then fuse the information
-            let packets: Vec<(GravityVector, GravityMatrix)> = (0..crafts)
+            let packets: Vec<F::Packet> = (0..crafts)
                 .filter(|&j| j != i && neighbors[i][j])
-                .map(|j| snapshot[j])
+                .map(|j| snapshot[j].clone())
                 .collect();
             let (x, p) = self.filters[i].fuse_gravity(&packets);
 
