@@ -46,9 +46,9 @@ impl Plant {
         let sun_pos_wrt_bennu = ephemeris.sun_pos[k];
         let r_b2i = ephemeris.r_i2b[k].transpose();
 
-        let (bennu_grav_accel, _) =
+        let bennu_grav_accel =
             self.gravity
-                .acceleration_and_gradient(pos_body_fixed, self.mu, &self.coeffs);
+                .acceleration(pos_body_fixed, self.mu, &self.coeffs);
 
         let bennu_grav_accel_inertial = r_b2i * bennu_grav_accel;
         let srp_acceleration = srp_acceleration(
